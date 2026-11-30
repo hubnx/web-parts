@@ -9,6 +9,7 @@
   "exports": {
     "./external-links": "./external-links.ts",
     "./html": "./html.ts",
+    "./platform-sizes": "./platform-sizes.ts",
     "./popup": "./popup.ts",
     "./email-chooser": "./email-chooser.ts",
     "./mail-options": "./mail-options.ts",

@@ -17,6 +17,7 @@ them under the license; the feedback parts only work for Hub Nexus's apps (see [
 | `feedback-link` · `feedback-form` · `feedback-report` | in the page | The feedback form, alone or in a pop-up over any page with a picture of it, where the person boxes what they mean and blacks out anything private before it's sent. Sent to Hub Nexus's report route |
 | `licenses` | at build time | A website's open-source licenses page, made from the files the bundle actually read: a Vite plugin, and the plain functions for other bundlers |
 | `electron-notices` | at build time | The same for an Electron app: every Vite build's packages, the dependencies electron-builder packs, Electron's and Chromium's notices |
+| `platform-sizes` | anywhere | Every social platform's picture sizes, most used first: each with a stable id a document can store, the job it's for, the safe area to keep the subject in, what the platform covers, and the page and day its numbers were read |
 | `html` | anywhere | `escapeHtml` |
 | `web-parts.css` · `licenses.css` | in the page | The styles, drawn on the app's own colour tokens (below). `web-parts.css` imports `licenses.css` |
 
