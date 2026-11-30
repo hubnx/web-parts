@@ -41,6 +41,10 @@ const ListClass = 'license-list';
 const NoticeFile = /^(licen[cs]es?|copying|notices?|third[-_ ]?party[-_ ]?(notices?|licen[cs]es?))([-._].*)?$/i;
 /** A folder of license texts (REUSE's `LICENSES/`). */
 const NoticeFolder = /^licen[cs]es$/i;
+// Notices for code compiled into a package's build, kept beside the build rather than at the top: OpenPencil's
+// WebAssembly (Skia, FreeType, HarfBuzz, ICU …) in `dist/` and `wasm/` (design, 2026-11-29; FreeType's licence
+// requires the credit). Only these are read one folder down: a `dist/LICENSE` is the top one again.
+const BuildNoticeFile = /^third[-_ ]?party[-_ ]?(notices?|licen[cs]es?)([-._].*)?$/i;
 
 /** Module ids as Vite, esbuild and Windows write them: absolute or relative, with either slash. */
 function slashed(moduleId: string): string {
@@ -148,11 +152,17 @@ function noticesIn(root: string): string[] {
   const entries = readdirSync(root);
   const isFile = (path: string) => statSync(path).isFile();
   const files = entries.filter(entry => isFile(join(root, entry)));
-  const folders = entries.filter(entry => NoticeFolder.test(entry) && statSync(join(root, entry)).isDirectory());
-  const notices = [
+  const subfolders = entries.filter(entry => statSync(join(root, entry)).isDirectory()).sort();
+  const folders = subfolders.filter(entry => NoticeFolder.test(entry));
+  const builds = subfolders.filter(entry => !NoticeFolder.test(entry) && entry !== 'node_modules' && !entry.startsWith('.'));
+  const texts = [
     ...files.filter(file => NoticeFile.test(file)).sort().map(file => join(root, file)),
     ...folders.flatMap(folder => readdirSync(join(root, folder)).sort().map(file => join(root, folder, file)).filter(isFile)),
+    ...builds.flatMap(folder => readdirSync(join(root, folder)).filter(file => BuildNoticeFile.test(file)).sort()
+      .map(file => join(root, folder, file)).filter(isFile)),
   ].map(path => readFileSync(path, 'utf8').trim());
+  // A package may ship the same notice at the top and beside its build; the page shows it once.
+  const notices = [...new Set(texts)];
   if (notices.length > 0) return notices;
   const readme = files.find(file => ReadmeFile.test(file));
   const section = readme ? licenseSectionOf(readFileSync(join(root, readme), 'utf8')) : undefined;

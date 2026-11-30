@@ -90,7 +90,8 @@ style it with `licenses.css` (or `web-parts.css`, which imports it).
 
 - **What it lists**: every package the bundle read; the packages a stylesheet imports by name (Vite inlines those
   outside the module graph); Vite's own helper code; and, from each package's real folder, the dependencies it folds
-  into its prebuilt file. Each comes with its LICENSE, NOTICE, third-party notice files and `LICENSES/` folder, or,
+  into its prebuilt file. Each comes with its LICENSE, NOTICE, third-party notice files (also those one folder down, beside a build:
+  `dist/THIRD-PARTY-NOTICES.md` for code compiled into WebAssembly) and `LICENSES/` folder, each text once, or,
   when it has none, its README's License section if that holds a copyright and the license's terms.
 - **What stops the build**, by name: a package with no notice; a folder of shipped code with no `package.json`; a
   copyleft or unlicensed package with no written decision (SPDX expressions are read with SPDX's grammar); and a page

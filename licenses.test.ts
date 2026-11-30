@@ -125,6 +125,23 @@ describe('the code review of 2026-11-19: notices a bundle could ship without', (
     expect(shippedPackages([join(root, 'index.js')])[0]?.notices).toEqual(['MIT, the bundler', '@angular/compiler: MIT, Copyright Google', 'Apache License 2.0']);
   });
 
+  it('keeps third-party notices kept beside a build one folder down (OpenPencil\'s WebAssembly), once each, and no other file there', () => {
+    const root = store.install('wasm-lib', '1.0.0', {LICENSE: 'MIT, wasm-lib', 'THIRD-PARTY-NOTICES.md': 'Shared: zlib, Copyright Gailly and Adler'});
+    for (const [folder, files] of Object.entries({
+      dist: {'THIRD-PARTY-NOTICES.md': 'FreeType: FTL, Portions Copyright The FreeType Project', LICENSE: 'MIT, wasm-lib'},
+      wasm: {'third_party_licenses.txt': 'HarfBuzz: MIT, Copyright Behdad Esfahbod', 'README.md': 'not a notice'},
+      lib: {'THIRD-PARTY-NOTICES.md': 'Shared: zlib, Copyright Gailly and Adler'}, // the top one again
+      node_modules: {'THIRD-PARTY-NOTICES.md': 'a nested package, listed under its own name'},
+    })) {
+      mkdirSync(join(root, folder));
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(root, folder, name), text);
+    }
+    expect(shippedPackages([join(root, 'index.js')])[0]?.notices).toEqual([
+      'MIT, wasm-lib', 'Shared: zlib, Copyright Gailly and Adler',
+      'FreeType: FTL, Portions Copyright The FreeType Project', 'HarfBuzz: MIT, Copyright Behdad Esfahbod',
+    ]);
+  });
+
   it('lists a package a stylesheet imports by name, which Vite inlines outside the module graph', () => {
     store.installFlat('cssonly', {license: 'MIT'}, {LICENSE: 'MIT, cssonly'});
     mkdirSync(join(store.root, 'src'));
