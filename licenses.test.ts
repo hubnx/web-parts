@@ -142,6 +142,25 @@ describe('the code review of 2026-11-19: notices a bundle could ship without', (
     ]);
   });
 
+  it("keeps the license files of projects copied whole under deps/ or vendor/ (node-pty's winpty, koffi's node-addon-api), and nothing deeper or elsewhere", () => {
+    const root = store.install('native-lib', '1.0.0', {LICENSE: 'MIT, native-lib'});
+    for (const [file, text] of Object.entries({
+      'deps/winpty/LICENSE': 'winpty: MIT, Copyright Ryan Prichard',
+      'deps/winpty/README.md': 'not a notice',
+      'vendor/node-addon-api/LICENSE.md': 'node-addon-api: MIT, Copyright Node.js API collaborators',
+      'vendor/README.md': 'not a project',
+      'vendor/.git/LICENSE': 'a checkout left behind',
+      'third_party/conpty/1.23/LICENSE': 'three folders down: not read',
+      'src/copied/LICENSE': 'not a vendored folder',
+    })) {
+      mkdirSync(join(root, file, '..'), {recursive: true});
+      writeFileSync(join(root, file), text);
+    }
+    expect(shippedPackages([join(root, 'index.js')])[0]?.notices).toEqual([
+      'MIT, native-lib', 'winpty: MIT, Copyright Ryan Prichard', 'node-addon-api: MIT, Copyright Node.js API collaborators',
+    ]);
+  });
+
   it('lists a package a stylesheet imports by name, which Vite inlines outside the module graph', () => {
     store.installFlat('cssonly', {license: 'MIT'}, {LICENSE: 'MIT, cssonly'});
     mkdirSync(join(store.root, 'src'));

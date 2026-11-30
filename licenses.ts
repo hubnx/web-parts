@@ -45,6 +45,10 @@ const NoticeFolder = /^licen[cs]es$/i;
 // WebAssembly (Skia, FreeType, HarfBuzz, ICU …) in `dist/` and `wasm/` (design, 2026-11-29; FreeType's licence
 // requires the credit). Only these are read one folder down: a `dist/LICENSE` is the top one again.
 const BuildNoticeFile = /^third[-_ ]?party[-_ ]?(notices?|licen[cs]es?)([-._].*)?$/i;
+// Another project's source copied whole into a package, one folder per project, with that project's own license file:
+// node-pty's `deps/winpty/LICENSE`, koffi's `vendor/node-addon-api/LICENSE.md` (agent found both, 2026-11-29). Each
+// is a package of its own that no package.json declares, so its notice is read two folders down.
+const VendoredFolder = /^(deps|vendor|third[-_]?party)$/i;
 
 /** Module ids as Vite, esbuild and Windows write them: absolute or relative, with either slash. */
 function slashed(moduleId: string): string {
@@ -155,11 +159,15 @@ function noticesIn(root: string): string[] {
   const subfolders = entries.filter(entry => statSync(join(root, entry)).isDirectory()).sort();
   const folders = subfolders.filter(entry => NoticeFolder.test(entry));
   const builds = subfolders.filter(entry => !NoticeFolder.test(entry) && entry !== 'node_modules' && !entry.startsWith('.'));
+  const vendored = builds.filter(entry => VendoredFolder.test(entry)).flatMap(folder => readdirSync(join(root, folder)).sort()
+    .map(project => join(root, folder, project)).filter(path => statSync(path).isDirectory() && !basename(path).startsWith('.')));
   const texts = [
     ...files.filter(file => NoticeFile.test(file)).sort().map(file => join(root, file)),
     ...folders.flatMap(folder => readdirSync(join(root, folder)).sort().map(file => join(root, folder, file)).filter(isFile)),
     ...builds.flatMap(folder => readdirSync(join(root, folder)).filter(file => BuildNoticeFile.test(file)).sort()
       .map(file => join(root, folder, file)).filter(isFile)),
+    ...vendored.flatMap(project => readdirSync(project).filter(file => NoticeFile.test(file)).sort()
+      .map(file => join(project, file)).filter(isFile)),
   ].map(path => readFileSync(path, 'utf8').trim());
   // A package may ship the same notice at the top and beside its build; the page shows it once.
   const notices = [...new Set(texts)];
