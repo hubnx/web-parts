@@ -20,7 +20,8 @@
     "./electron-notices": "./electron-notices.ts",
     "./more-from-hub-nexus": "./more-from-hub-nexus.ts",
     "./web-parts.css": "./web-parts.css",
-    "./licenses.css": "./licenses.css"
+    "./licenses.css": "./licenses.css",
+    "./more-from-hub-nexus.css": "./more-from-hub-nexus.css"
   },
   "scripts": {
     "test": "vitest run",

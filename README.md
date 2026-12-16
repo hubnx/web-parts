@@ -20,7 +20,7 @@ them under the license; the feedback parts only work for Hub Nexus's apps (see [
 | `more-from-hub-nexus` | at build time | The *More from Hub Nexus* cards: every live Hub Nexus app but the site it's on, each by its name, address and one line, from the one list every app imports |
 | `platform-sizes` | anywhere | Every social platform's picture sizes, most used first: each with a stable id a document can store, the job it's for, the safe area to keep the subject in, what the platform covers, and the page and day its numbers were read |
 | `html` | anywhere | `escapeHtml` |
-| `web-parts.css` · `licenses.css` | in the page | The styles, drawn on the app's own colour tokens (below). `web-parts.css` imports `licenses.css` |
+| `web-parts.css` · `licenses.css` · `more-from-hub-nexus.css` | in the page | The styles, drawn on the app's own colour tokens (below). `web-parts.css` imports the other two, which an app can also take alone |
 
 ## Use it in an app
 
@@ -168,7 +168,8 @@ import {moreFromHubNexus} from '@hubnx/web-parts/more-from-hub-nexus';
 const html = moreFromHubNexus({self: 'video'}); // every app but hubnx Video
 ```
 
-It returns a card per app, styled by `web-parts.css`: the name on its own line, a sentence below, left-aligned, the
+It returns a card per app, styled by `web-parts.css`, or by `more-from-hub-nexus.css` alone for a site that draws its own
+link arrows (`@import '@hubnx/web-parts/more-from-hub-nexus.css';`): the name on its own line, a sentence below, left-aligned, the
 rows centred and each row's cards one height. The columns follow the section's width (one, two, three or four).
 `otherApps(self)` gives the rows themselves, and `cardLine(app)` a card's sentence, for a site that draws its own.
 
