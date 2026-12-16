@@ -22,7 +22,7 @@ describe('More from Hub Nexus', () => {
 
   it('names Desk for agencies, before its line, as brand.md words it', () => {
     const desk = otherApps('video').find(app => app.slug === 'desk');
-    expect(desk && cardLine(desk)).toBe('For agencies: an AI front desk that agencies set up for the local businesses they serve.');
+    expect(desk && cardLine(desk)).toBe('For agencies: an AI front desk for the local businesses you serve.');
   });
 
   it('links every app over https, by its hubnx name', () => {

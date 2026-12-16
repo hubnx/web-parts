@@ -32,7 +32,7 @@ const hubNexusApps: readonly HubNexusApp[] = [
   {slug: 'globe', name: 'hubnx Globe', address: 'https://globe.hubnx.com',
     line: 'a free 3D world map with the MGRS and UTM grids, from space down to any street'},
   {slug: 'desk', name: 'hubnx Desk', address: 'https://desk.hubnx.com',
-    line: 'an AI front desk that agencies set up for the local businesses they serve', audience: 'for agencies'},
+    line: 'an AI front desk for the local businesses you serve', audience: 'for agencies'},
 ];
 
 /** Every app but the one asking, for a site that draws the list its own way. */
