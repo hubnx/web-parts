@@ -44,6 +44,8 @@ never from `node_modules` (`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`), and t
   ```
 
   Pass the flag to every `vite` command that reads a config importing these parts, `vite` (the dev server) included.
+  Vitest reads `vite.config.ts` too and has no such flag, so give the tests a `vitest.config.ts` of their own that
+  doesn't import these parts (music, 12-16).
 - **In a plain Node script** (`node scripts/x.ts`), load the module through Vite's runner:
 
   ```ts
