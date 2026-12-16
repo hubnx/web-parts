@@ -17,6 +17,7 @@ them under the license; the feedback parts only work for Hub Nexus's apps (see [
 | `feedback-link` · `feedback-form` · `feedback-report` | in the page | The feedback form, alone or in a pop-up over any page with a picture of it, where the person boxes what they mean and blacks out anything private before it's sent. Sent to Hub Nexus's report route |
 | `licenses` | at build time | A website's open-source licenses page, made from the files the bundle actually read: a Vite plugin, and the plain functions for other bundlers |
 | `electron-notices` | at build time | The same for an Electron app: every Vite build's packages, the dependencies electron-builder packs, Electron's and Chromium's notices |
+| `more-from-hub-nexus` | at build time | The *More from Hub Nexus* cards: every live Hub Nexus app but the site it's on, each by its name, address and one line, from the one list every app imports |
 | `platform-sizes` | anywhere | Every social platform's picture sizes, most used first: each with a stable id a document can store, the job it's for, the safe area to keep the subject in, what the platform covers, and the page and day its numbers were read |
 | `html` | anywhere | `escapeHtml` |
 | `web-parts.css` · `licenses.css` | in the page | The styles, drawn on the app's own colour tokens (below). `web-parts.css` imports `licenses.css` |
@@ -154,6 +155,22 @@ writeFileSync('dist/licenses-list.html', renderLicenses(packages, extras));
 - **Trap: `lazy-val` 1.0.5, which `electron-updater` pulls in, ships no license file, and its repository has none
   either**, so the merge stops at it. Its package.json says MIT; pass the MIT terms, with its author named and where
   you found that, through `atSource: {'lazy-val': text}`. Any Electron app with `electron-updater` meets it.
+
+### More from Hub Nexus
+
+Every Hub Nexus site lists the others. The list lives here alone, so a name or a line changes once and every site
+picks it up at its next build; a site never keeps its own copy.
+
+```ts
+import {moreFromHubNexus} from '@hubnx/web-parts/more-from-hub-nexus';
+
+// in vite.config.ts, filling a placeholder under the site's own heading:
+const html = moreFromHubNexus({self: 'video'}); // every app but hubnx Video
+```
+
+It returns a card per app, styled by `web-parts.css`: the name on its own line, a sentence below, left-aligned, the
+rows centred and each row's cards one height. The columns follow the section's width (one, two, three or four).
+`otherApps(self)` gives the rows themselves, and `cardLine(app)` a card's sentence, for a site that draws its own.
 
 ### Feedback
 

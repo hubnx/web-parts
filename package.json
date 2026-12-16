@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Parts Hub Nexus's apps share: a build-time link rewriter, pop-ups, an email-link chooser, the feedback form, and open-source licenses builders for a website and an Electron app. TypeScript source, used through Vite.",
+  "description": "Parts Hub Nexus's apps share: a build-time link rewriter, pop-ups, an email-link chooser, the feedback form, the More from Hub Nexus list, and open-source licenses builders for a website and an Electron app. TypeScript source, used through Vite.",
   "license": "MIT",
   "repository": "github:hubnx/web-parts",
   "exports": {
@@ -18,6 +18,7 @@
     "./feedback-link": "./feedback-link.ts",
     "./licenses": "./licenses.ts",
     "./electron-notices": "./electron-notices.ts",
+    "./more-from-hub-nexus": "./more-from-hub-nexus.ts",
     "./web-parts.css": "./web-parts.css",
     "./licenses.css": "./licenses.css"
   },
