@@ -6,11 +6,14 @@
    (desk, 12-16). */
 .more-from-hub-nexus { container-type: inline-size; margin-top: 16px; }
 .more-from-hub-nexus ul { --columns: 1; --gap: 12px; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--gap); margin: 0; padding: 0; list-style: none; text-align: start; }
-.more-from-hub-nexus li { display: grid; align-content: start; gap: 4px; flex: 0 0 calc((100% - (var(--columns) - 1) * var(--gap)) / var(--columns)); box-sizing: border-box; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); }
+.more-from-hub-nexus li { position: relative; display: grid; align-content: start; gap: 4px; flex: 0 0 calc((100% - (var(--columns) - 1) * var(--gap)) / var(--columns)); box-sizing: border-box; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); }
 /* The class twice outranks a site's own list spacing written with one class and any number of elements (0,2,1 beats
    `li { … }` and music's `.document li + li`, 0,1,2, which put every card after a row's first 8 px lower; audio, 12-16). */
 .more-from-hub-nexus.more-from-hub-nexus li { margin: 0; }
-.more-from-hub-nexus a { justify-self: start; }
+/* The whole card is the link, since it looks like a button (hubnx apps test, 12-17: the name alone was 25 px tall on a
+   phone). ::before, because web-parts.css draws a new tab's ↗ with the link's ::after. */
+.more-from-hub-nexus a { position: static; justify-self: start; }
+.more-from-hub-nexus a::before { content: ''; position: absolute; inset: 0; }
 .more-from-hub-nexus span { color: var(--muted); font-size: 0.95rem; text-wrap: pretty; }
 @container (min-width: 30rem) { .more-from-hub-nexus ul { --columns: 2; } }
 @container (min-width: 46rem) { .more-from-hub-nexus ul { --columns: 3; } }
