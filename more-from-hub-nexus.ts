@@ -4,10 +4,14 @@ import {escapeHtml} from './html.ts';
  * never keeps its own (Apps HQ, 2026-12-16, after the seventh hand-kept copy drifted: video's missed hubnx Meet and
  * worded three rows differently). A row's line is changed here by the app it describes, through Apps HQ for hubnx
  * Write, whose words are hubnx's; every site picks it up at its next build. */
-export type AppSlug = 'write' | 'music' | 'video' | 'agent' | 'meet' | 'typing' | 'globe' | 'desk';
+export type ListedSlug = 'write' | 'music' | 'video' | 'agent' | 'meet' | 'typing' | 'globe' | 'desk';
+/** An app not yet released shows the list on its own pages but isn't on it, since no site names an app before it
+ * ships (hubnx-apps docs/brand.md; photo asked, 2026-12-20). It moves into ListedSlug, with its row, at its release. */
+export type UnreleasedSlug = 'photo' | 'design' | 'pdf';
+export type AppSlug = ListedSlug | UnreleasedSlug;
 
 export interface HubNexusApp {
-  slug: AppSlug;
+  slug: ListedSlug;
   name: string;
   address: string;
   /** What it is, starting in lower case and without a final full stop, so it reads after the name or as a card. */

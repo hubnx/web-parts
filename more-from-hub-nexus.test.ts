@@ -1,14 +1,21 @@
 import {describe, expect, it} from 'vitest';
 import {escapeHtml} from './html.ts';
-import {cardLine, moreFromHubNexus, otherApps, type AppSlug} from './more-from-hub-nexus.ts';
+import {cardLine, moreFromHubNexus, otherApps, type ListedSlug, type UnreleasedSlug} from './more-from-hub-nexus.ts';
 
-const slugs: AppSlug[] = ['write', 'music', 'video', 'agent', 'meet', 'typing', 'globe', 'desk'];
+const slugs: ListedSlug[] = ['write', 'music', 'video', 'agent', 'meet', 'typing', 'globe', 'desk'];
 const cards = (html: string) => html.match(/<li>/g)?.length ?? 0;
 // Every row, each read from a list that isn't its own app's.
 const everyApp = slugs.map(slug => otherApps(slug === 'write' ? 'music' : 'write').find(app => app.slug === slug)!);
 
 // The rule each test guards: docs/brand.md › More from Hub Nexus (hubnx-apps), one list every site imports.
 describe('More from Hub Nexus', () => {
+  it('an unreleased app shows every listed app on its own pages, and no site lists it', () => {
+    for (const self of ['photo', 'design', 'pdf'] as UnreleasedSlug[]) {
+      expect(otherApps(self).map(app => app.slug)).toEqual(slugs);
+      expect(cards(moreFromHubNexus({self}))).toBe(slugs.length);
+    }
+  });
+
   it('never lists the site it is on, and lists every other app once', () => {
     for (const self of slugs) {
       const html = moreFromHubNexus({self});
