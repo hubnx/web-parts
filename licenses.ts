@@ -39,6 +39,11 @@ const ListClass = 'license-list';
 // A package's own notice, and the notices of code it bundles without declaring it (prettier keeps 251 packages'
 // notices only in THIRD-PARTY-NOTICES.md; TypeScript, rolldown and vscode-jsonrpc ship such files too).
 const NoticeFile = /^(licen[cs]es?|copying|notices?|third[-_ ]?party[-_ ]?(notices?|licen[cs]es?))([-._].*)?$/i;
+// Code, styles and data named like a notice are not one: web-parts' own `licenses.ts`, `licenses.test.ts` and
+// `licenses.css` matched NoticeFile once the package sat in node_modules from a github: pin, and the licenses page
+// printed them as license texts (meet found it, 2026-12-20; music.hubnx.com and video.hubnx.com showed them).
+const CodeFile = /\.(([cm]?[jt]sx?)|css|scss|sass|less|json|map|wasm|node|py|rs|go|java|sh)$/i;
+const isNotice = (file: string, name: RegExp) => name.test(file) && !CodeFile.test(file);
 /** A folder of license texts (REUSE's `LICENSES/`). */
 const NoticeFolder = /^licen[cs]es$/i;
 // Notices for code compiled into a package's build, kept beside the build rather than at the top: OpenPencil's
@@ -162,11 +167,11 @@ function noticesIn(root: string): string[] {
   const vendored = builds.filter(entry => VendoredFolder.test(entry)).flatMap(folder => readdirSync(join(root, folder)).sort()
     .map(project => join(root, folder, project)).filter(path => statSync(path).isDirectory() && !basename(path).startsWith('.')));
   const texts = [
-    ...files.filter(file => NoticeFile.test(file)).sort().map(file => join(root, file)),
+    ...files.filter(file => isNotice(file, NoticeFile)).sort().map(file => join(root, file)),
     ...folders.flatMap(folder => readdirSync(join(root, folder)).sort().map(file => join(root, folder, file)).filter(isFile)),
-    ...builds.flatMap(folder => readdirSync(join(root, folder)).filter(file => BuildNoticeFile.test(file)).sort()
+    ...builds.flatMap(folder => readdirSync(join(root, folder)).filter(file => isNotice(file, BuildNoticeFile)).sort()
       .map(file => join(root, folder, file)).filter(isFile)),
-    ...vendored.flatMap(project => readdirSync(project).filter(file => NoticeFile.test(file)).sort()
+    ...vendored.flatMap(project => readdirSync(project).filter(file => isNotice(file, NoticeFile)).sort()
       .map(file => join(project, file)).filter(isFile)),
   ].map(path => readFileSync(path, 'utf8').trim());
   // A package may ship the same notice at the top and beside its build; the page shows it once.

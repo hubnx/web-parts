@@ -42,6 +42,12 @@ describe('shippedPackages: every notice the bundle must carry (MIT, BSD, ISC and
     expect(shippedPackages([join(root, 'index.js')])[0]?.notices).toEqual(['Apache License 2.0', 'This product includes software by Example.']);
   });
 
+  it('reads no code, style or data file named like a notice (web-parts\' own licenses.ts beside its LICENSE)', () => {
+    const root = store.install('@hubnx/web-parts', '0.2.0', {LICENSE: 'MIT, Hub Nexus', 'licenses.ts': 'export const NoticeFile = 1;',
+      'licenses.test.ts': 'it();', 'licenses.css': '.license-list {}', 'notice.json': '{}', 'LICENSE.md': 'MIT, the same'});
+    expect(shippedPackages([join(root, 'index.js')])[0]?.notices).toEqual(['MIT, Hub Nexus', 'MIT, the same']);
+  });
+
   it('lists a package once however many of its modules the bundle read', () => {
     const root = store.install('one', '1.0.0', {'LICENSE.md': 'MIT'});
     expect(shippedPackages([join(root, 'a.js'), join(root, 'b.js'), join(root, 'c.js')])).toHaveLength(1);
