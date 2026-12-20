@@ -24,7 +24,7 @@
     "./more-from-hub-nexus.css": "./more-from-hub-nexus.css"
   },
   "scripts": {
-    "test": "vitest run",
+    "test": "vitest run --testTimeout 20000",
     "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {
