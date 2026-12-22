@@ -73,7 +73,7 @@ const Neighbours: Record<string, string> = {
   'beside a linked picture': '<a data-private><canvas></canvas></a> <i></i>',
   'beside a button': '<button data-private>Words</button> <i></i>',
   'in a row that shares its room':
-    '<div style="display: flex"><div data-private style="flex: 1">Alongwordofitsown</div><i></i><div style="flex: 1">Word</div></div>',
+    '<div style="display: flex"><div data-private style="flex: 1">Averylongword</div><i></i><div style="flex: 1">It</div></div>',
   'in a table': '<table><tr><td data-private>Words</td><td><i></i></td></tr></table>',
   'under a cell of two columns': '<table><tr><td data-private colspan="2">Many words</td></tr><tr><td>A</td><td><i></i></td></tr></table>',
   'under the label of details': '<details open><summary data-private>Words</summary><i class="block"></i></details>',
@@ -91,7 +91,7 @@ const Page = `<!doctype html>
   .red-before::before { content: ''; display: block; width: 40px; height: 40px; background: red; }
   .words { background: red; font-size: 40px; line-height: 40px; }
   .neighbour { position: absolute; width: 115px; }
-  .neighbour i { display: inline-block; width: 12px; height: 12px; background: red; }
+  .neighbour i { display: inline-block; flex: none; width: 12px; height: 12px; background: red; }
   .neighbour .block { display: block; }
   .neighbour canvas { width: 30px; height: 30px; }
   .definitions { position: absolute; width: 0; height: 0; }
@@ -103,8 +103,8 @@ const Page = `<!doctype html>
   <g id="private-drawing" data-private><rect width="40" height="40" fill="red"/></g>
 </svg>
 <div data-private><svg class="definitions"><g id="drawing-in-private-part"><rect width="40" height="40" fill="red"/></g></svg></div>
-${Object.values(Parts).map(({html}, n) => `<div class="part" style="left: ${10 + (n % 10) * 50}px; top: ${10 + Math.floor(n / 10) * 50}px">${html}</div>`).join('\n')}
-${Object.values(Neighbours).map((html, n) => `<div class="neighbour" style="left: ${10 + (n % 6) * 125}px; top: ${170 + Math.floor(n / 6) * 85}px">${html}</div>`).join('\n')}
+${Object.entries(Parts).map(([name, {html}], n) => `<div class="part" title="${name}" style="left: ${10 + (n % 10) * 50}px; top: ${10 + Math.floor(n / 10) * 50}px">${html}</div>`).join('\n')}
+${Object.entries(Neighbours).map(([name, html], n) => `<div class="neighbour" title="${name}" style="left: ${10 + (n % 6) * 125}px; top: ${170 + Math.floor(n / 6) * 85}px">${html}</div>`).join('\n')}
 <dialog>The report's own pop-up</dialog>
 <script type="module">
   import {takePagePicture} from '/page-picture.js';
@@ -124,17 +124,17 @@ ${Object.values(Neighbours).map((html, n) => `<div class="neighbour" style="left
       const [red, green, blue] = context.getImageData(x * scale, y * scale, 1, 1).data;
       return red === 255 && green === 0 && blue === 0 ? 'red' : red === 255 && green === 255 && blue === 255 ? 'blank' : [red, green, blue].join();
     };
-    return {
-      parts: [...document.querySelectorAll('.part')].map(part => {
-        const {left, top} = part.getBoundingClientRect();
-        return colour(left + 20, top + 20);
-      }),
-      neighbours: [...document.querySelectorAll('.neighbour i')].map(square => {
-        const {left, top, right, bottom} = square.getBoundingClientRect();
-        const round = [[left - 3, top + 6], [right + 2, top + 6], [left + 6, top - 3], [left + 6, bottom + 2]];
-        return colour(left + 6, top + 6) === 'red' && round.every(([x, y]) => colour(x, y) !== 'red') ? 'in its place' : 'moved';
-      }),
-    };
+    const parts = [...document.querySelectorAll('.part')].map(part => {
+      const {left, top} = part.getBoundingClientRect();
+      return [part.title, colour(left + 20, top + 20)];
+    });
+    const neighbours = [...document.querySelectorAll('.neighbour')].map(neighbour => {
+      const {left, top, right, bottom} = neighbour.querySelector('i').getBoundingClientRect();
+      const round = [[left - 3, top + 6], [right + 2, top + 6], [left + 6, top - 3], [left + 6, bottom + 2]];
+      const inItsPlace = colour(left + 6, top + 6) === 'red' && round.every(([x, y]) => colour(x, y) !== 'red');
+      return [neighbour.title, inItsPlace ? 'in its place' : 'moved'];
+    });
+    return Object.fromEntries([...parts, ...neighbours]);
   };
   const lookWhile = async (element, change) => {
     const looking = look();
@@ -232,8 +232,8 @@ for (const {name, programs, options} of Browsers) {
   test.skipIf(!program && !process.env['CI'])(`${name} leaves what is private out of a report's picture, and the page as it was`, {timeout: 90_000}, async () => {
     if (!program) throw new Error(`${name} isn't on this computer`);
     const picture = {
-      parts: Object.values(Parts).map(({inPicture}) => inPicture),
-      neighbours: Object.keys(Neighbours).map(() => 'in its place'),
+      ...Object.fromEntries(Object.entries(Parts).map(([name, {inPicture}]) => [name, inPicture])),
+      ...Object.fromEntries(Object.keys(Neighbours).map(name => [name, 'in its place'])),
     };
     expect(await askBrowser(program, options)).toEqual({picture, anotherAtOnce: picture, markedTooLate: null, wholePageMarked: null, pageAsItWas: true});
   });
