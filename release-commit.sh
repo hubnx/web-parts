@@ -7,7 +7,8 @@
 set -eu
 cd "$(dirname "$0")"
 unset $(git rev-parse --local-env-vars) # a git hook that runs a release passes its own repository on
-changed=$(git status --porcelain)
+# Every file: git can be set to leave out the ones in no commit (status.showUntrackedFiles).
+changed=$(git status --porcelain --untracked-files=all)
 if [ -n "$changed" ]; then
   printf 'WEB_PARTS_NOT_CLEAN: a production release ships only a commit; commit these in web-parts, or set them aside:\n%s\n' "$changed" >&2
   exit 1

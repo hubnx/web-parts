@@ -40,7 +40,8 @@ test("Finder's own file doesn't stop a release", () => {
   expect(check().status).toBe(0);
 });
 
-test('a changed file, or one in no commit, is refused by name', () => {
+test('a changed file, or one in no commit, is refused by name, even where git is set to hide such files', () => {
+  git('config', 'status.showUntrackedFiles', 'no');
   writeFileSync(join(copy, 'popup.ts'), 'export {};\n');
   const result = check();
   expect(result).toMatchObject({status: 1, stdout: ''});
