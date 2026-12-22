@@ -48,6 +48,7 @@ const Parts: Record<string, {html: string; inPicture: 'red' | 'blank'}> = {
   },
   'a video of nothing': {html: '<video></video>', inPicture: 'blank'},
   'a drawing used without a mark': {html: '<svg><use href="#shared-drawing"/></svg>', inPicture: 'red'},
+  'a drawing outside <body>': {html: '<svg><use href="#drawing-outside"/></svg>', inPicture: 'red'},
   'a drawing with a number for a name': {html: '<svg><use href="#123"/></svg>', inPicture: 'red'},
   'a drawing in a file of drawings': {html: '<svg><use href="/drawings.svg#file-drawing"/></svg>', inPicture: 'red'},
   'a drawing used in a frame that has it': {
@@ -90,6 +91,7 @@ const Parts: Record<string, {html: string; inPicture: 'red' | 'blank'}> = {
   },
   'a marked drawing used again': {html: '<svg><use href="#private-drawing"/></svg>', inPicture: 'blank'},
   'a drawing used again from a marked part': {html: '<svg><use href="#drawing-in-private-part"/></svg>', inPicture: 'blank'},
+  'the same, where the page lets nothing be changed': {html: '<svg class="locked"><use href="#drawing-in-private-part"/></svg>', inPicture: 'blank'},
   'a drawing used again from a marked slot': {html: '<svg><use href="#drawing-in-private-slot"/></svg>', inPicture: 'blank'},
   'a form with a field called nodeType': {html: '<form data-private><input name="nodeType" hidden><div class="red"></div></form>', inPicture: 'blank'},
   'a marked drawing in a file of drawings': {html: '<svg><use href="/drawings.svg#private-file-drawing"/></svg>', inPicture: 'blank'},
@@ -172,6 +174,7 @@ const Page = `<!doctype html>
   <template shadowrootmode="open"><slot data-private></slot></template>
   <svg class="definitions"><g id="drawing-in-private-slot"><rect width="40" height="40" fill="red"/></g></svg>
 </div>
+<svg class="definitions outside"><g id="drawing-outside"><rect width="40" height="40" fill="red"/></g></svg>
 <div data-private class="late"></div>
 ${Object.entries(Parts).map(([name, {html}], n) => `<div class="part" title="${name}" style="left: ${10 + (n % 15) * 50}px; top: ${10 + Math.floor(n / 15) * 50}px">${html}</div>`).join('\n')}
 ${Object.entries(Neighbours).map(([name, html], n) => `<div class="neighbour" title="${name}" style="left: ${10 + (n % 6) * 125}px; top: ${170 + Math.floor(n / 6) * 85}px">${html}</div>`).join('\n')}
@@ -247,6 +250,8 @@ ${Object.entries(Neighbours).map(([name, html], n) => `<div class="neighbour" ti
       canvas.getContext('2d').fillStyle = 'red';
       canvas.getContext('2d').fillRect(0, 0, canvas.width, canvas.height);
     }
+    document.documentElement.append(document.querySelector('.outside'));
+    Object.preventExtensions(document.querySelector('.locked use'));
     if (document.readyState !== 'complete') await new Promise(done => addEventListener('load', done, {once: true}));
     const made = [document, withRegistry.shadowRoot].flatMap(root => [...(root?.querySelectorAll('name-card div, .name') ?? [])]);
     for (const part of made) part.setAttribute('data-private', '');

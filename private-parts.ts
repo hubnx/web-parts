@@ -18,8 +18,8 @@ const PlaceStyles = [
  */
 export class PrivateParts {
   private readonly asked = new Set<Node>();
-  /** The parts of the page that are in the copy. */
-  readonly copied = new Set<Node>();
+  /** The parts of the page that are in the copy. What is outside <body> isn't, but an SVG <use> may show it. */
+  readonly copied = new Set<Node>([...document.querySelectorAll(':root > :not(body), :root > :not(body) *')].filter(part => !isPrivate(part)));
   /**
    * For each element being copied, the innermost last, its children so far: empty boxes for a private one, null for a
    * copied one.
@@ -71,7 +71,7 @@ export class PrivateParts {
       if (part.nodeName === 'use') this.uses.set(copy as Element, drawingOf(part as Element));
       return copy;
     };
-    Reflect.defineProperty(part, 'cloneNode', {configurable: true, value: cloneNode});
+    Object.defineProperty(part, 'cloneNode', {configurable: true, value: cloneNode});
   }
 
   /**
@@ -145,9 +145,10 @@ function endWaitFor(copy: HTMLVideoElement, video: HTMLVideoElement): void {
     if (copy.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) copy.dispatchEvent(new Event('error'));
     copy.dispatchEvent(new Event('seeked'));
   };
-  const showsNothing = video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA && !video.seeking;
+  // A camera's picture has no address to load.
+  const loadsNothing = !video.currentSrc || (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA && !video.seeking);
   // Not at once: the library asks a frame of its own for the browser's styles, and that has to load.
-  setTimeout(goOn, showsNothing ? 200 : 3000);
+  setTimeout(goOn, loadsNothing ? 200 : 3000);
   copy.addEventListener('loadeddata', () => setTimeout(() => copy.seeking || goOn(), 200), {once: true});
 }
 
@@ -168,7 +169,7 @@ function drawingOf(use: Element): {file: string; id: string} {
  * page, or which is from a registry of its own; or a `cloneNode` that can't be replaced.
  */
 function bringsCode(part: Node): boolean {
-  if (Reflect.getOwnPropertyDescriptor(part, 'cloneNode')?.configurable === false) return true;
+  if (!Object.isExtensible(part) || Reflect.getOwnPropertyDescriptor(part, 'cloneNode')?.configurable === false) return true;
   const page = part.ownerDocument!;
   const {customElementRegistry, namespaceURI, localName} = part as Element & {customElementRegistry?: unknown};
   const hasItsOwn = customElementRegistry && customElementRegistry !== page.defaultView?.customElements;
