@@ -41,6 +41,12 @@ const Parts: Record<string, {html: string; inPicture: 'red' | 'blank'}> = {
   'a frame without a mark': {html: `<iframe srcdoc="${RedPage}"></iframe>`, inPicture: 'red'},
   'a picture without a mark': {html: '<img src="/drawings.svg">', inPicture: 'red'},
   'a video without a mark': {html: `<video muted src="${RedVideo}" onloadeddata="window.timesLoaded = (window.timesLoaded ?? 0) + 1"></video>`, inPicture: 'red'},
+  // In a shadow tree, where the library doesn't look when it waits five seconds for the page's own videos.
+  'a video that loads nothing yet': {
+    html: `<div><template shadowrootmode="open"><video preload="none" src="${RedVideo}" poster='${Red}' style="display: block; width: 40px; height: 40px"></video></template></div>`,
+    inPicture: 'red',
+  },
+  'a video of nothing': {html: '<video></video>', inPicture: 'blank'},
   'a drawing used without a mark': {html: '<svg><use href="#shared-drawing"/></svg>', inPicture: 'red'},
   'a drawing with a number for a name': {html: '<svg><use href="#123"/></svg>', inPicture: 'red'},
   'a drawing in a file of drawings': {html: '<svg><use href="/drawings.svg#file-drawing"/></svg>', inPicture: 'red'},

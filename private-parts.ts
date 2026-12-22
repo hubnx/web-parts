@@ -80,14 +80,16 @@ export class PrivateParts {
    * a picture's `onload` are left off.
    */
   private copyWithoutCode(part: Node, withChildren?: boolean): Node {
-    const plays = part.nodeName === 'VIDEO';
-    const copy = plays ? part.cloneNode() : this.documentWithoutCode.importNode(part, withChildren);
+    const isVideo = part.nodeName === 'VIDEO';
+    const copy = isVideo ? part.cloneNode() : this.documentWithoutCode.importNode(part, withChildren);
     if (isElement(copy)) {
       for (const element of [copy, ...copy.querySelectorAll('*')]) {
         for (const name of element.getAttributeNames()) if (name.startsWith('on')) element.removeAttribute(name);
       }
     }
-    return plays ? copy : document.adoptNode(copy);
+    if (!isVideo) return document.adoptNode(copy);
+    endWaitFor(copy as HTMLVideoElement, part as HTMLVideoElement);
+    return copy;
   }
 
   /** An element's copy, with its children in it: the empty boxes go in between them. */
@@ -132,6 +134,22 @@ const Marked = '[data-private]';
 
 /** The library copies these in its own way, on the page, where code of their own would run. */
 const CopiedOnPage = /^(BODY|CANVAS|IFRAME|VIDEO)$/;
+
+/**
+ * The library waits without end for a video's copy to load, and then to find its place. Some never do: one that loads
+ * nothing yet (`preload="none"`), and in Firefox one that was loaded before, which it leaves where it is. This has the
+ * library go on, with the poster or what there is.
+ */
+function endWaitFor(copy: HTMLVideoElement, video: HTMLVideoElement): void {
+  const goOn = () => {
+    if (copy.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) copy.dispatchEvent(new Event('error'));
+    copy.dispatchEvent(new Event('seeked'));
+  };
+  const showsNothing = video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA && !video.seeking;
+  // Not at once: the library asks a frame of its own for the browser's styles, and that has to load.
+  setTimeout(goOn, showsNothing ? 200 : 3000);
+  copy.addEventListener('loadeddata', () => setTimeout(() => copy.seeking || goOn(), 200), {once: true});
+}
 
 /** What an SVG <use> shows. In a frame its file has the whole address: on the page, the same words can be another file's. */
 function drawingOf(use: Element): {file: string; id: string} {
