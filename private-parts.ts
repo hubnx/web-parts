@@ -23,6 +23,7 @@ export class PrivateParts {
    * copied one.
    */
   private readonly children: (Node | null)[][] = [[]];
+  private readonly documentWithoutCode = document.implementation.createHTMLDocument('');
 
   /** <body> itself is never asked about. */
   constructor(body: Element) {
@@ -42,29 +43,38 @@ export class PrivateParts {
     }
     siblings.push(null);
     this.copied.add(part);
+    if (isElement(part) && (/-/.test(part.nodeName) || hasAttribute(part, 'is'))) this.copyWithoutCode(part);
     if (part.nodeType !== Node.TEXT_NODE) this.children.push([]);
     // A frame's page is an element of its own in the copy, and is never asked about.
     if (part.nodeName === 'IFRAME' && (part as HTMLIFrameElement).contentDocument?.documentElement) this.children.push([]);
     return true;
   }
 
+  /**
+   * A custom element's own code would fill its copy anew, with parts nobody was asked about. It doesn't run in a document
+   * that isn't shown, so the copy is made there. The library asks for it right after `mayCopy`, before the page can.
+   */
+  private copyWithoutCode(part: Node): void {
+    // These are copied another way: as a picture, or as the page in them.
+    if (/^(CANVAS|VIDEO|IFRAME)$/.test(part.nodeName)) return;
+    part.cloneNode = () => {
+      Reflect.deleteProperty(part, 'cloneNode');
+      return document.adoptNode(this.documentWithoutCode.importNode(part, false));
+    };
+  }
+
   /** An element's copy, with its children in it: the empty boxes go in between them. */
   keepPlaces(copy: Node): void {
-    const children = this.children.pop()!;
-    // A custom element's own code may have filled its copy first, with parts nobody was asked about.
-    const filled = /-/.test(copy.nodeName) ? copy.childNodes.length - children.filter(box => !box).length : 0;
-    for (let n = 0; n < filled; n++) copy.firstChild!.remove();
     let next = copy.firstChild;
-    for (const box of children) {
+    for (const box of this.children.pop()!) {
       if (box) copy.insertBefore(box, next);
       else next = next?.nextSibling ?? null;
     }
   }
 
   /**
-   * The last look, just before the picture is painted, since some parts come in without being asked about. What an SVG <use>
-   * shows is fetched from the page once the copy is made: it stays only when that was copied itself, whole. A file of
-   * drawings, or a custom element's own code, can bring in parts that are marked.
+   * The last look, just before the picture is painted: what an SVG <use> shows is fetched once the copy is made, without
+   * asking. From the page, it stays only when it was copied itself, whole. From a file of drawings, what is marked goes.
    */
   removeUnasked(copy: Element, shadowRoots: ShadowRoot[]): void {
     const roots = [document, ...shadowRoots];
@@ -81,23 +91,39 @@ export class PrivateParts {
 const Marked = '[data-private]';
 
 /**
- * Marked `data-private` or in something that is, or showing something marked that can't be kept out by itself: what a slot
- * shows, a frame's whole page, a list's option, a video's source.
+ * Marked `data-private` or in something that is, as the page shows it: what a slot shows is in the slot, and a shadow tree
+ * is in its host. Or showing something marked that can't be kept out by itself: a frame's whole page, a list's option, a
+ * video's source.
  */
 function isPrivate(part: Node): boolean {
-  if ((part as Element | Text).assignedSlot?.closest(Marked)) return true;
-  if (part.nodeType === Node.TEXT_NODE) return Boolean(part.parentElement?.closest(Marked));
-  const element = part as Element;
-  // A form answers by the names of its fields: with one called "closest" in it, its own `closest` is that field.
-  if (Element.prototype.closest.call(element, Marked)) return true;
-  if ((element as HTMLIFrameElement).contentDocument?.documentElement?.hasAttribute('data-private')) return true;
-  return /^(SELECT|PICTURE|VIDEO|OBJECT)$/.test(element.nodeName) && element.querySelector(Marked) !== null;
+  for (let at: Node | null | undefined = part; at; at = ask(at, 'assignedSlot') ?? ask(at, 'parentNode') ?? hostOf(at)) {
+    if (hasAttribute(at, 'data-private')) return true;
+  }
+  if ((part as HTMLIFrameElement).contentDocument?.documentElement?.hasAttribute('data-private')) return true;
+  return /^(SELECT|PICTURE|VIDEO|OBJECT)$/.test(part.nodeName) && (part as Element).querySelector(Marked) !== null;
+}
+
+/** A form answers by the names of its fields: with one called "parentNode" in it, `form.parentNode` is that field. */
+function ask<Name extends 'assignedSlot' | 'nodeType' | 'parentNode'>(node: Node, name: Name): (Element & Text)[Name] | undefined {
+  return Reflect.get(Object.getPrototypeOf(node), name, node);
+}
+
+function isElement(node: Node): node is Element {
+  return ask(node, 'nodeType') === Node.ELEMENT_NODE;
+}
+
+function hasAttribute(node: Node, name: string): boolean {
+  return isElement(node) && Element.prototype.hasAttribute.call(node, name);
+}
+
+function hostOf(node: Node): Element | undefined {
+  return ask(node, 'nodeType') === Node.DOCUMENT_FRAGMENT_NODE ? (node as ShadowRoot).host : undefined;
 }
 
 /** Boxes that show nothing, as large as a private part and in its place. */
 function emptyBoxes(part: Node): Node[] {
   if (part.nodeType === Node.TEXT_NODE) return emptyLines(part as Text);
-  if (part.nodeType !== Node.ELEMENT_NODE) return [];
+  if (!isElement(part)) return [];
   if (part.nodeName === 'BR') return [document.createElement('br')];
   const element = part as HTMLElement;
   const style = getComputedStyle(element);
@@ -135,11 +161,11 @@ function emptyBoxes(part: Node): Node[] {
   return [box];
 }
 
-/** For each line words take, a box as wide that stands where they do. */
+/** For each line words take, an empty one between them included, a box as wide that stands where they do. */
 function emptyLines(words: Text): Node[] {
   const range = words.ownerDocument.createRange();
   range.selectNodeContents(words);
-  const lines = [...range.getClientRects()].filter(({width}) => width > 0);
+  const lines = [...range.getClientRects()].filter(({width, top}, n, all) => width > 0 || (n > 0 && top !== all[n - 1]!.top));
   return lines.flatMap((line, n) => {
     const box = document.createElement('span');
     setStyles(box, {display: 'inline-block', width: `${line.width}px`, visibility: 'hidden'});

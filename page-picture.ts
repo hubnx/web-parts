@@ -58,7 +58,8 @@ export async function takePagePicture(leaveOut: Element): Promise<string | null>
     });
     try {
       const picture = await domToPng(context);
-      return privateParts.areInCopy() ? null : picture;
+      // A page replaced meanwhile has taken its marks along.
+      return document.body !== body || privateParts.areInCopy() ? null : picture;
     } finally {
       // Else the library's own frame stays in the page when a picture fails.
       destroyContext(context);

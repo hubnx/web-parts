@@ -35,7 +35,7 @@ const Parts: Record<string, {html: string; inPicture: 'red' | 'blank'}> = {
   'a frame without a mark': {html: `<iframe srcdoc="${RedPage}"></iframe>`, inPicture: 'red'},
   'a drawing used without a mark': {html: '<svg><use href="#shared-drawing"/></svg>', inPicture: 'red'},
   'a form with fields called matches and closest': {
-    html: '<form class="red"><input name="matches" hidden><input name="closest" hidden></form>',
+    html: '<form class="red"> <input name="matches" hidden> <input name="closest" hidden></form>',
     inPicture: 'red',
   },
   'a box': {html: '<div data-private class="red"></div>', inPicture: 'blank'},
@@ -71,6 +71,11 @@ const Parts: Record<string, {html: string; inPicture: 'red' | 'blank'}> = {
     html: `<svg><use href='data:image/svg+xml,${encodeURIComponent(`<svg>${RedDrawing('drawing-in-a-file')}</svg>`)}#drawing-in-a-file'/></svg>`,
     inPicture: 'blank',
   },
+  'a form in a marked slot, with a field called assignedSlot': {
+    html: `<div><template shadowrootmode="open"><slot data-private></slot></template>
+      <form><input name="assignedSlot" hidden><div class="red"></div></form></div>`,
+    inPicture: 'blank',
+  },
   'what a custom element makes again in its copy': {html: '<name-card name="Zoe"></name-card>', inPicture: 'blank'},
 };
 
@@ -81,6 +86,7 @@ const Neighbours: Record<string, string> = {
   'after words': 'And <b data-private>some words</b> then <i></i>',
   'after words that go on to a second line': '<b data-private>Alongwordofitsown anotherlongwordofitsown</b> <i></i>',
   'after lines of their own': '<span data-private>One<br>Two<br>Three</span> <i></i>',
+  'after preformatted words with an empty line': '<pre><span data-private>One\n\nThree</span> <i></i></pre>',
   'beside a canvas': '<canvas data-private></canvas> <i></i>',
   'beside a linked picture': '<a data-private><canvas></canvas></a> <i></i>',
   'beside a button': '<button data-private>Words</button> <i></i>',
@@ -105,6 +111,7 @@ const Page = `<!doctype html>
   .neighbour { position: absolute; width: 115px; }
   .neighbour i { display: inline-block; flex: none; width: 12px; height: 12px; background: red; }
   .neighbour .block { display: block; }
+  .neighbour pre { margin: 0; }
   .neighbour canvas { width: 30px; height: 30px; }
   .definitions { position: absolute; width: 0; height: 0; }
   dialog { box-sizing: border-box; width: 100%; max-width: none; height: 100%; max-height: none; background: blue; }
@@ -127,10 +134,11 @@ ${Object.entries(Neighbours).map(([name, html], n) => `<div class="neighbour" ti
   customElements.define('name-card', class extends HTMLElement {
     static observedAttributes = ['name'];
     attributeChangedCallback() {
-      this.innerHTML = '<div style="position: absolute; inset: 0; background: red"></div>';
+      const fill = () => (this.innerHTML = '<div style="position: absolute; inset: 0; background: red"></div>');
+      fill();
+      queueMicrotask(fill);
     }
   });
-  document.querySelector('name-card div').setAttribute('data-private', '');
   const look = async () => {
     const picture = await takePagePicture(document.querySelector('dialog'));
     if (!picture) return null;
@@ -166,6 +174,7 @@ ${Object.entries(Neighbours).map(([name, html], n) => `<div class="neighbour" ti
       canvas.getContext('2d').fillRect(0, 0, canvas.width, canvas.height);
     }
     if (document.readyState !== 'complete') await new Promise(done => addEventListener('load', done, {once: true}));
+    document.querySelector('name-card div').setAttribute('data-private', '');
     document.querySelector('dialog').showModal();
     scrollTo(0, 5);
     const before = document.documentElement.outerHTML;
@@ -211,7 +220,6 @@ async function askBrowser(program: string, options: (profile: string) => string[
       ]),
     ),
   };
-  const profile = mkdtempSync(join(tmpdir(), 'web-parts-browser-'));
   let answered: (answer: Record<string, unknown>) => void = () => {};
   const server = createServer((request, response) => {
     if (request.method === 'POST') {
@@ -224,7 +232,8 @@ async function askBrowser(program: string, options: (profile: string) => string[
     response.setHeader('content-type', file ? 'text/javascript' : 'text/html');
     response.end(file ? file() : Page);
   });
-  await new Promise<void>(listening => server.listen(0, '127.0.0.1', listening));
+  await new Promise<void>((listening, reject) => server.once('error', reject).listen(0, '127.0.0.1', listening));
+  const profile = mkdtempSync(join(tmpdir(), 'web-parts-browser-'));
   const browser = spawn(program, [...options(profile), `http://127.0.0.1:${(server.address() as AddressInfo).port}/`], {stdio: ['ignore', 'ignore', 'pipe']});
   let complaints = '';
   browser.stderr.on('data', chunk => (complaints = `${complaints}${chunk}`.slice(-2000)));

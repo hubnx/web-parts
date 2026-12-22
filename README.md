@@ -197,8 +197,8 @@ dependency, loaded only when a report opens).
 
 An element marked `data-private` is never copied into the picture, nor is anything in it: words, a canvas, a video or a
 frame. An empty box keeps its place. Mark it before it shows anything private: when something is marked only after it was
-copied, the report goes without a picture. A mark inside a closed shadow root can't be seen from outside, so mark the
-element that has it.
+copied, the report goes without a picture. A mark can't be seen inside a closed shadow root or an image's file: mark the
+element that shows it.
 
 A page with a `<video>` that has nothing to play yet gets no picture: the library waits for it, and the words go alone.
 
