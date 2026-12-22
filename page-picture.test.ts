@@ -89,7 +89,18 @@ const Parts: Record<string, {html: string; inPicture: 'red' | 'blank'}> = {
       <form><input name="assignedSlot" hidden><div class="red"></div></form></div>`,
     inPicture: 'blank',
   },
+  'a picture in a frame, whose address is in the same words as a private one': {
+    html: `<iframe srcdoc="<base href='/elsewhere/'><body style='margin: 0'><img src='private.svg' style='display: block; width: 40px; height: 40px'>"></iframe>
+      <img data-private src="/private.svg">`,
+    inPicture: 'blank',
+  },
   'what a custom element makes again in its copy': {html: '<name-card name="Zoe"></name-card>', inPicture: 'blank'},
+  'what an element from a registry of its own makes again in its copy': {html: '<div class="registry"></div>', inPicture: 'blank'},
+  'what a picture adds once it has loaded': {
+    html: `<img src="${Blank}" onload="const name = document.createElement('div'); name.className = 'name';
+      name.style = 'position: absolute; inset: 0; background: red'; this.after(name)">`,
+    inPicture: 'blank',
+  },
   'what a picture with code of its own adds beside its copy': {html: `<img is="named-photo" src="${Blank}">`, inPicture: 'blank'},
 };
 
@@ -100,6 +111,7 @@ const Neighbours: Record<string, string> = {
   'after words': 'And <b data-private>some words</b> then <i></i>',
   'after words that go on to a second line': '<b data-private>Alongwordofitsown anotherlongwordofitsown</b> <i></i>',
   'after lines of their own': '<span data-private>One<br>Two<br>Three</span> <i></i>',
+  "after a line break that isn't shown": '<span data-private>One<br hidden>Two</span> <i></i>',
   'after preformatted words with an empty line': '<pre><span data-private>One\n\nThree</span> <i></i></pre>',
   'under preformatted words with empty lines round them': '<pre><span data-private>\nTwo\n\n</span><i></i></pre>',
   'beside a canvas': '<canvas data-private></canvas> <i></i>',
@@ -148,7 +160,7 @@ ${Object.entries(Neighbours).map(([name, html], n) => `<div class="neighbour" ti
 <dialog>The report's own pop-up</dialog>
 <script type="module">
   import {takePagePicture} from '/page-picture.js';
-  customElements.define('name-card', class extends HTMLElement {
+  const NameCard = class extends HTMLElement {
     static observedAttributes = ['name'];
     cloneNode = HTMLElement.prototype.cloneNode;
     attributeChangedCallback() {
@@ -156,7 +168,15 @@ ${Object.entries(Neighbours).map(([name, html], n) => `<div class="neighbour" ti
       fill();
       queueMicrotask(fill);
     }
-  });
+  };
+  customElements.define('name-card', NameCard);
+  const withRegistry = document.querySelector('.registry');
+  // Not every browser has them yet.
+  if ('customElementRegistry' in Element.prototype) {
+    const customElementRegistry = new CustomElementRegistry();
+    customElementRegistry.define('name-card', class extends NameCard {});
+    withRegistry.attachShadow({mode: 'open', customElementRegistry}).innerHTML = '<name-card name="Zoe"></name-card>';
+  }
   // Safari has no such pictures.
   customElements.define('named-photo', class extends HTMLImageElement {
     static observedAttributes = ['src'];
@@ -209,7 +229,8 @@ ${Object.entries(Neighbours).map(([name, html], n) => `<div class="neighbour" ti
       canvas.getContext('2d').fillRect(0, 0, canvas.width, canvas.height);
     }
     if (document.readyState !== 'complete') await new Promise(done => addEventListener('load', done, {once: true}));
-    for (const made of document.querySelectorAll('name-card div, .name')) made.setAttribute('data-private', '');
+    const made = [document, withRegistry.shadowRoot].flatMap(root => [...(root?.querySelectorAll('name-card div, .name') ?? [])]);
+    for (const part of made) part.setAttribute('data-private', '');
     document.querySelector('dialog').showModal();
     scrollTo(0, 5);
     const before = document.documentElement.outerHTML;
@@ -223,6 +244,7 @@ ${Object.entries(Neighbours).map(([name, html], n) => `<div class="neighbour" ti
         return HTMLCanvasElement.prototype.toDataURL.call(canvas);
       };
       const picture = await look();
+      delete canvas.toDataURL;
       place.append(box);
       box.removeAttribute('data-private');
       return picture;
@@ -233,7 +255,12 @@ ${Object.entries(Neighbours).map(([name, html], n) => `<div class="neighbour" ti
     const wholePageMarked = await look();
     document.documentElement.removeAttribute('data-private');
     // As the browser makes a <body> into a custom element.
-    Object.setPrototypeOf(document.body, class extends HTMLBodyElement {}.prototype);
+    const AccountBody = class extends HTMLBodyElement {
+      get [Symbol.toStringTag]() {
+        return 'AccountBody';
+      }
+    };
+    Object.setPrototypeOf(document.body, AccountBody.prototype);
     const bodyWithCode = await look();
     Object.setPrototypeOf(document.body, HTMLBodyElement.prototype);
     document.querySelector('.late').innerHTML = '';
@@ -263,6 +290,7 @@ async function askBrowser(program: string, options: (profile: string) => string[
   const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
   const files: Record<string, () => string> = {
     '/drawings.svg': () => Drawings,
+    '/private.svg': () => Drawings,
     '/modern-screenshot.js': () => read('./node_modules/modern-screenshot/dist/index.mjs'),
     ...Object.fromEntries(
       ['page-picture', 'private-parts', 'feedback-report'].map(name => [

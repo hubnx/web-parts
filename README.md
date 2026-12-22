@@ -198,8 +198,11 @@ dependency, loaded only when a report opens).
 An element marked `data-private` is never copied into the picture, nor is anything in it: words, a canvas, a video or a
 frame. An empty box keeps its place. Mark it before it shows anything private: when something is marked only after it was
 copied, the report goes without a picture. A mark can't be seen inside a closed shadow root or an image's file: mark the
-element that shows it. A canvas, video or frame that is also a custom element (`is="…"`) is left out too, and a page whose
-`<body>` is one gets no picture: copying them would run their code.
+element that shows it.
+
+A custom element is copied as it looks, and its code isn't run again. One that can't be is left out: a canvas, video or
+frame that is a custom element too (`is="…"`), and an element from a registry of its own. A page whose `<body>` is a
+custom element gets no picture.
 
 A page with a `<video>` that has nothing to play yet gets no picture: the library waits for it, and the words go alone.
 

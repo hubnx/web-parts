@@ -17,7 +17,8 @@ const PlaceStyles = [
  * it, and then its copy is ready (`keepPlaces`).
  */
 export class PrivateParts {
-  private readonly copied = new Set<Node>();
+  /** The parts of the page that are in the copy. */
+  readonly copied = new Set<Node>();
   /**
    * For each element being copied, the innermost last, its children so far: empty boxes for a private one, null for a
    * copied one.
@@ -34,7 +35,7 @@ export class PrivateParts {
 
   mayCopy(part: Node): boolean {
     const siblings = this.children.at(-1)!;
-    if (isPrivate(part) || (CopiedOnPage.test(part.nodeName) && hasCode(part))) {
+    if (isPrivate(part) || bringsCode(part)) {
       siblings.push(...emptyBoxes(part));
       return false;
     }
@@ -46,10 +47,7 @@ export class PrivateParts {
     return true;
   }
 
-  /**
-   * A custom element's own code would fill its copy anew, with parts nobody was asked about. No code runs in a document that
-   * isn't shown, so copies are made there. The library asks for one right after `mayCopy`, before the page can.
-   */
+  /** The library asks for a part's copy right after `mayCopy`, before the page can. */
   private expectCopy(part: Node): void {
     this.copied.add(part);
     if (part.nodeType === Node.TEXT_NODE) return;
@@ -59,8 +57,22 @@ export class PrivateParts {
     part.cloneNode = withChildren => {
       if (own) Reflect.defineProperty(part, 'cloneNode', own);
       else Reflect.deleteProperty(part, 'cloneNode');
-      return document.adoptNode(this.documentWithoutCode.importNode(part, withChildren));
+      return this.copyWithoutCode(part, withChildren);
     };
+  }
+
+  /**
+   * The page's own code would fill a copy anew, with parts nobody was asked about. A custom element's doesn't run in a
+   * document that isn't shown, so copies are made there; handlers such as a picture's `onload` are left off.
+   */
+  private copyWithoutCode(part: Node, withChildren?: boolean): Node {
+    const copy = this.documentWithoutCode.importNode(part, withChildren);
+    if (isElement(copy)) {
+      for (const element of [copy, ...copy.querySelectorAll('*')]) {
+        for (const name of element.getAttributeNames()) if (name.startsWith('on')) element.removeAttribute(name);
+      }
+    }
+    return document.adoptNode(copy);
   }
 
   /** An element's copy, with its children in it: the empty boxes go in between them. */
@@ -89,7 +101,7 @@ export class PrivateParts {
           use.remove();
           continue;
         }
-        drawings.append(this.documentWithoutCode.importNode(drawing, true));
+        drawings.append(this.copyWithoutCode(drawing, true));
       }
       use.setAttribute('href', `${drawing ? '' : file}#none:not(*)`);
       this.uses.set(use, id);
@@ -108,9 +120,19 @@ const Marked = '[data-private]';
 /** The library copies these in its own way, on the page, where code of their own would run. */
 const CopiedOnPage = /^(BODY|CANVAS|IFRAME|VIDEO)$/;
 
-/** Whether the page has made an element into a custom one: each class of the browser's own has a tag, and this one hasn't. */
-function hasCode(part: Node): boolean {
-  return !Object.hasOwn(Object.getPrototypeOf(part), Symbol.toStringTag);
+/**
+ * Whether a copy would come with the page's own code after all: that of a custom element which the library copies on the
+ * page, or which is from a registry of its own.
+ */
+function bringsCode(part: Node): boolean {
+  const page = part.ownerDocument!;
+  const {customElementRegistry, namespaceURI, localName} = part as Element & {customElementRegistry?: CustomElementRegistry | null};
+  const hasItsOwn = customElementRegistry && customElementRegistry !== page.defaultView?.customElements;
+  if (!hasItsOwn && !CopiedOnPage.test(part.nodeName)) return false;
+  if (localName.includes('-') || Object.hasOwn(part, 'cloneNode')) return true;
+  // One made from the browser's own is of another kind than a new one.
+  const kind = Object.getPrototypeOf(part);
+  return ![document, page].some(by => Object.getPrototypeOf(by.createElementNS(namespaceURI, localName)) === kind);
 }
 
 /**
@@ -146,12 +168,12 @@ function isElement(node: Node): node is Element {
 function emptyBoxes(part: Node): Node[] {
   if (part.nodeType === Node.TEXT_NODE) return emptyLines(part as Text);
   if (!isElement(part)) return [];
-  if (part.nodeName === 'BR') return [document.createElement('br')];
   const element = part as HTMLElement;
   const style = getComputedStyle(element);
   const {display, width, height, overflowY} = style;
   // Nothing moves over for a missing part of a drawing.
   if (display === 'none' || (part as unknown as SVGElement).ownerSVGElement) return [];
+  if (part.nodeName === 'BR') return [document.createElement('br')];
   const box = emptyBox(element, Object.fromEntries(PlaceStyles.map(name => [name, style.getPropertyValue(name)])));
   if (width === 'auto') {
     // In a line of words, an element is as large as what is in it.

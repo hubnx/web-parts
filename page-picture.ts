@@ -35,10 +35,10 @@ export async function takePagePicture(leaveOut: Element): Promise<string | null>
     const width = innerWidth;
     const height = innerHeight;
     // The library inlines every picture in the page; a guide page's screenshots far below took seconds.
-    const onScreen = new Set<string>();
+    const onScreen = new Map<HTMLImageElement, string>();
     for (const image of document.images) {
       const box = image.getBoundingClientRect();
-      if (box.bottom > 0 && box.right > 0 && box.top < height && box.left < width) onScreen.add(image.currentSrc || image.src);
+      if (box.bottom > 0 && box.right > 0 && box.top < height && box.left < width) onScreen.set(image, image.currentSrc || image.src);
     }
     const context = await createContext(body, {
       width,
@@ -54,7 +54,11 @@ export async function takePagePicture(leaveOut: Element): Promise<string | null>
       onCloneNode: (copy): void => privateParts.keepDrawings(copy as Element, context.svgDefsElement!, context.shadowRoots),
       onCreateForeignObjectSvg: svg => privateParts.finish(svg),
       timeout: 5000,
-      fetchFn: async url => (onScreen.has(url) || url.startsWith('data:') ? false : EmptyPixel),
+      // By address, and in a frame the same words can be the address of another picture: a private one is never fetched.
+      fetchFn: async url => {
+        const isCopied = [...onScreen].some(([image, address]) => address === url && privateParts.copied.has(image));
+        return isCopied || url.startsWith('data:') ? false : EmptyPixel;
+      },
     });
     try {
       // The library doesn't ask about <body> itself.
