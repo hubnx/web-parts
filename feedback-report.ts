@@ -21,6 +21,11 @@ export interface FeedbackApp {
   key: string;
   name: string;
   support: string;
+  /**
+   * The address a report carries, for an app whose own address can say something private (where a map is looking).
+   * Without it, the page's own.
+   */
+  address?: (() => string) | undefined;
 }
 
 /** What the person wrote, the page it is about, and what the screen was, so a report can be acted on without asking. */
@@ -56,6 +61,7 @@ export function draftProblem(message: string, email: string): {field: 'message' 
 
 export function feedbackBody(app: FeedbackApp, draft: FeedbackDraft): Record<string, unknown> {
   const email = draft.email.trim();
+  const url = app.address ? app.address() : draft.url;
   return {
     source: 'app',
     app: {name: app.key},
@@ -63,7 +69,7 @@ export function feedbackBody(app: FeedbackApp, draft: FeedbackDraft): Record<str
     subject: `${draft.kind === 'idea' ? 'Idea' : 'Problem'}: ${draft.about.slice(0, SubjectPageMax)}`,
     message: draft.message.trim(),
     ...(email ? {email} : {}),
-    ...(draft.url.length <= UrlMax ? {url: draft.url} : {}),
+    ...(url.length <= UrlMax ? {url} : {}),
     viewport: `${draft.viewport.width}×${draft.viewport.height}`,
     ...(draft.picture ? {screenshot: draft.picture} : {}),
     context: draft.context,

@@ -32,6 +32,10 @@ them under the license; the feedback parts only work for Hub Nexus's apps (see [
 }
 ```
 
+An app may link a copy on the same computer instead (`"link:../web-parts"`). Its build then takes whatever files are in
+that copy, so its production release first runs `release-commit.sh` from there: it prints the copy's commit, for the
+release's name, and refuses a copy with uncommitted or unpushed code.
+
 **2. Let every place that loads it compile TypeScript.** The modules are `.ts` files. Node 24 runs TypeScript, but
 never from `node_modules` (`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`), and that's where a git dependency lives.
 
@@ -190,6 +194,9 @@ openFeedbackLinksAsPopup({key: 'example', name: 'Example', support: 'example@hub
 Every `<a href="/feedback/">` then opens the report pop-up over the page. The page's picture needs
 [modern-screenshot](https://github.com/qq15725/modern-screenshot) 4.7.0 installed by the app (an optional peer
 dependency, loaded only when a report opens). A part of the page marked `data-private` is left blank in the picture.
+
+A report carries the page's address. An app whose address can say something private, such as where a map is looking,
+passes `address: () => string` with its key and name, and the report carries that instead.
 
 ## Tests
 

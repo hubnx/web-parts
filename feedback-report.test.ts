@@ -38,6 +38,11 @@ describe('a report as Hub Nexus takes it (its FeedbackSchema)', () => {
     expect(body).not.toHaveProperty('url');
   });
 
+  it('sends the address the app gives, not the page\'s own, when the page\'s own would tell where the person is', () => {
+    const map: FeedbackApp = {...app, address: () => 'https://map.example.com/'};
+    expect(feedbackBody(map, {...draft, url: 'https://map.example.com/#47.6101,-122.2015'})).toHaveProperty('url', 'https://map.example.com/');
+  });
+
   it('keeps the subject within the route’s 150 characters, however long the title', () => {
     expect((feedbackBody(app, {...draft, about: 'T'.repeat(400)}).subject as string).length).toBeLessThanOrEqual(150);
   });
