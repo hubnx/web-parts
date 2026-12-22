@@ -33,7 +33,10 @@ const Parts: Record<string, {html: string; inPicture: 'red' | 'blank'}> = {
   'a canvas without a mark': {html: '<canvas></canvas>', inPicture: 'red'},
   'a frame without a mark': {html: `<iframe srcdoc="${RedPage}"></iframe>`, inPicture: 'red'},
   'a drawing used without a mark': {html: '<svg><use href="#shared-drawing"/></svg>', inPicture: 'red'},
-  'a form with a field called closest': {html: '<form class="red"><input name="closest" hidden></form>', inPicture: 'red'},
+  'a form with fields called matches and closest': {
+    html: '<form class="red"><input name="matches" hidden><input name="closest" hidden></form>',
+    inPicture: 'red',
+  },
   'a box': {html: '<div data-private class="red"></div>', inPicture: 'blank'},
   'words': {html: '<span data-private class="words">Words</span>', inPicture: 'blank'},
   'a picture': {html: `<img data-private src='${Red}'>`, inPicture: 'blank'},
@@ -62,7 +65,7 @@ const Parts: Record<string, {html: string; inPicture: 'red' | 'blank'}> = {
   'a marked drawing used again': {html: '<svg><use href="#private-drawing"/></svg>', inPicture: 'blank'},
   'a drawing used again from a marked part': {html: '<svg><use href="#drawing-in-private-part"/></svg>', inPicture: 'blank'},
   'a drawing used again from a marked slot': {html: '<svg><use href="#drawing-in-private-slot"/></svg>', inPicture: 'blank'},
-  'a form with a field called nodeType': {html: '<form data-private class="red"><input name="nodeType" hidden></form>', inPicture: 'blank'},
+  'a form with a field called nodeType': {html: '<form data-private><input name="nodeType" hidden><div class="red"></div></form>', inPicture: 'blank'},
   'what a custom element makes again in its copy': {html: '<name-card name="Zoe"></name-card>', inPicture: 'blank'},
 };
 
@@ -119,7 +122,7 @@ ${Object.entries(Neighbours).map(([name, html], n) => `<div class="neighbour" ti
   customElements.define('name-card', class extends HTMLElement {
     static observedAttributes = ['name'];
     attributeChangedCallback() {
-      this.innerHTML = '<div data-private class="red"></div>';
+      this.innerHTML = '<div data-private style="position: absolute; inset: 0; background: red"></div>';
     }
   });
   const look = async () => {
