@@ -193,7 +193,16 @@ openFeedbackLinksAsPopup({key: 'example', name: 'Example', support: 'example@hub
 
 Every `<a href="/feedback/">` then opens the report pop-up over the page. The page's picture needs
 [modern-screenshot](https://github.com/qq15725/modern-screenshot) 4.7.0 installed by the app (an optional peer
-dependency, loaded only when a report opens). A part of the page marked `data-private` is left blank in the picture.
+dependency, loaded only when a report opens).
+
+An element marked `data-private` is never copied into the picture, nor is anything in it: words, a canvas, a video or a
+frame. An empty box keeps its place. Mark it before it shows anything private: when something is marked only after it was
+copied, the report goes without a picture. A mark can't be seen inside a closed shadow root or an image's file: mark the
+element that shows it. One on a `<col>` doesn't cover its cells.
+
+A custom element is copied as it looks, and its code isn't run again. One that can't be is left out: a canvas, video or
+frame that is a custom element too (`is="…"`), and an element from a registry of its own. A page whose `<body>` is a
+custom element gets no picture.
 
 A report carries the page's address. An app whose address can say something private, such as where a map is looking,
 passes `address: () => string` with its key and name, and the report carries that instead.
@@ -206,8 +215,8 @@ pnpm typecheck
 pnpm test
 ```
 
-The tests use Vitest and run in Node. GitHub Actions runs the type check and the tests on every push and pull
-request.
+The tests use Vitest and run in Node. One opens a page in Chrome and Firefox without a window, and skips whichever isn't
+installed. GitHub Actions, which has both, runs the type check and the tests on every push and pull request.
 
 ## License
 
