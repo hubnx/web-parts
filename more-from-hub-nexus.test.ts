@@ -7,7 +7,7 @@ const cards = (html: string) => html.match(/<li>/g)?.length ?? 0;
 // Every row, each read from a list that isn't its own app's.
 const everyApp = slugs.map(slug => otherApps(slug === 'write' ? 'music' : 'write').find(app => app.slug === slug)!);
 
-// The rule each test guards: docs/brand.md › More from Hub Nexus (hubnx-apps), one list every site imports.
+// The rule each test guards: one list, which every site imports, and no site names an app before it ships.
 describe('More from Hub Nexus', () => {
   it('an unreleased app shows every listed app on its own pages, and no site lists it', () => {
     for (const self of ['photo', 'design', 'pdf'] as UnreleasedSlug[]) {
