@@ -52,6 +52,8 @@ export async function takePagePicture(leaveOut: Element): Promise<string | null>
       // A <noscript>'s words came out as text in the copy, as if the page had said them.
       filter: part => part !== leaveOut && part.nodeName !== 'NOSCRIPT' && privateParts.mayCopy(part),
       onCloneEachNode: copy => privateParts.keepPlaces(copy),
+      onCloneNode: (copy): void => privateParts.removeUnasked(copy as Element, context.shadowRoots),
+      // Once more just before the picture is painted: the page may have changed while its fonts and pictures were loaded.
       onCreateForeignObjectSvg: (svg): void => privateParts.removeUnasked(svg, context.shadowRoots),
       timeout: 5000,
       fetchFn: async url => (onScreen.has(url) || url.startsWith('data:') ? false : EmptyPixel),

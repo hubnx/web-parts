@@ -87,6 +87,7 @@ const Neighbours: Record<string, string> = {
   'after words that go on to a second line': '<b data-private>Alongwordofitsown anotherlongwordofitsown</b> <i></i>',
   'after lines of their own': '<span data-private>One<br>Two<br>Three</span> <i></i>',
   'after preformatted words with an empty line': '<pre><span data-private>One\n\nThree</span> <i></i></pre>',
+  'under preformatted words with empty lines round them': '<pre><span data-private>\nTwo\n\n</span><i></i></pre>',
   'beside a canvas': '<canvas data-private></canvas> <i></i>',
   'beside a linked picture': '<a data-private><canvas></canvas></a> <i></i>',
   'beside a button': '<button data-private>Words</button> <i></i>',

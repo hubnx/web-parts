@@ -43,7 +43,7 @@ export class PrivateParts {
     }
     siblings.push(null);
     this.copied.add(part);
-    if (isElement(part) && (/-/.test(part.nodeName) || hasAttribute(part, 'is'))) this.copyWithoutCode(part);
+    if (isCustomElement(part)) this.copyWithoutCode(part);
     if (part.nodeType !== Node.TEXT_NODE) this.children.push([]);
     // A frame's page is an element of its own in the copy, and is never asked about.
     if (part.nodeName === 'IFRAME' && (part as HTMLIFrameElement).contentDocument?.documentElement) this.children.push([]);
@@ -73,8 +73,8 @@ export class PrivateParts {
   }
 
   /**
-   * The last look, just before the picture is painted: what an SVG <use> shows is fetched once the copy is made, without
-   * asking. From the page, it stays only when it was copied itself, whole. From a file of drawings, what is marked goes.
+   * What an SVG <use> shows is fetched once the copy is made, without asking. From the page, it stays only when it was
+   * copied itself, whole. From a file of drawings, what is marked goes.
    */
   removeUnasked(copy: Element, shadowRoots: ShadowRoot[]): void {
     const roots = [document, ...shadowRoots];
@@ -97,7 +97,7 @@ const Marked = '[data-private]';
  */
 function isPrivate(part: Node): boolean {
   for (let at: Node | null | undefined = part; at; at = ask(at, 'assignedSlot') ?? ask(at, 'parentNode') ?? hostOf(at)) {
-    if (hasAttribute(at, 'data-private')) return true;
+    if (isElement(at) && Element.prototype.hasAttribute.call(at, 'data-private')) return true;
   }
   if ((part as HTMLIFrameElement).contentDocument?.documentElement?.hasAttribute('data-private')) return true;
   return /^(SELECT|PICTURE|VIDEO|OBJECT)$/.test(part.nodeName) && (part as Element).querySelector(Marked) !== null;
@@ -112,8 +112,9 @@ function isElement(node: Node): node is Element {
   return ask(node, 'nodeType') === Node.ELEMENT_NODE;
 }
 
-function hasAttribute(node: Node, name: string): boolean {
-  return isElement(node) && Element.prototype.hasAttribute.call(node, name);
+/** <name-card>, or a <div> that script has made into one. Safari before 17 can't tell. */
+function isCustomElement(node: Node): boolean {
+  return Boolean(node.ownerDocument?.defaultView?.customElements.getName?.(Object.getPrototypeOf(node).constructor));
 }
 
 function hostOf(node: Node): Element | undefined {
@@ -161,17 +162,19 @@ function emptyBoxes(part: Node): Node[] {
   return [box];
 }
 
-/** For each line words take, an empty one between them included, a box as wide that stands where they do. */
+/** For each line words take, an empty one of preformatted words included, a box as wide that stands where they do. */
 function emptyLines(words: Text): Node[] {
   const range = words.ownerDocument.createRange();
   range.selectNodeContents(words);
-  const lines = [...range.getClientRects()].filter(({width, top}, n, all) => width > 0 || (n > 0 && top !== all[n - 1]!.top));
-  return lines.flatMap((line, n) => {
+  const lines = [...range.getClientRects()];
+  const boxes = lines.flatMap((line, n) => {
     const box = document.createElement('span');
     setStyles(box, {display: 'inline-block', width: `${line.width}px`, visibility: 'hidden'});
     box.append(NoWords);
     return n > 0 && line.top !== lines[n - 1]!.top ? [document.createElement('br'), box] : [box];
   });
+  // A last line break of preformatted words has no width, and what follows starts a line.
+  return words.data.endsWith('\n') && lines.at(-1)?.width === 0 ? [...boxes, document.createElement('br')] : boxes;
 }
 
 /** A character of no width, by which an empty box stands on a line as words do. */
