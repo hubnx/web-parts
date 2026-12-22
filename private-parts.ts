@@ -17,18 +17,13 @@ const PlaceStyles = [
  * it, and then its copy is ready (`keepPlaces`).
  */
 export class PrivateParts {
-  private readonly copied: Set<Node>;
+  private readonly copied = new Set<Node>();
   /**
    * For each element being copied, the innermost last, its children so far: empty boxes for a private one, null for a
    * copied one.
    */
   private readonly children: (Node | null)[][] = [[]];
   private readonly documentWithoutCode = document.implementation.createHTMLDocument('');
-
-  /** <body> itself is never asked about. */
-  constructor(body: Element) {
-    this.copied = new Set([body]);
-  }
 
   /** Whether something copied is private, as when it was marked only after its copy was made. */
   areInCopy(): boolean {
@@ -42,24 +37,28 @@ export class PrivateParts {
       return false;
     }
     siblings.push(null);
-    this.copied.add(part);
-    if (isCustomElement(part)) this.copyWithoutCode(part);
-    if (part.nodeType !== Node.TEXT_NODE) this.children.push([]);
+    this.expectCopy(part);
     // A frame's page is an element of its own in the copy, and is never asked about.
-    if (part.nodeName === 'IFRAME' && (part as HTMLIFrameElement).contentDocument?.documentElement) this.children.push([]);
+    const page = part.nodeName === 'IFRAME' && (part as HTMLIFrameElement).contentDocument?.documentElement;
+    if (page) this.expectCopy(page);
     return true;
   }
 
   /**
-   * A custom element's own code would fill its copy anew, with parts nobody was asked about. It doesn't run in a document
-   * that isn't shown, so the copy is made there. The library asks for it right after `mayCopy`, before the page can.
+   * A custom element's own code would fill its copy anew, with parts nobody was asked about. No code runs in a document that
+   * isn't shown, so every copy is made there. The library asks for it right after `mayCopy`, before the page can.
    */
-  private copyWithoutCode(part: Node): void {
+  private expectCopy(part: Node): void {
+    this.copied.add(part);
+    if (part.nodeType === Node.TEXT_NODE) return;
+    this.children.push([]);
     // These are copied another way: as a picture, or as the page in them.
-    if (/^(CANVAS|VIDEO|IFRAME)$/.test(part.nodeName)) return;
-    part.cloneNode = () => {
-      Reflect.deleteProperty(part, 'cloneNode');
-      return document.adoptNode(this.documentWithoutCode.importNode(part, false));
+    if (/^(CANVAS|IFRAME|IMG|VIDEO)$/.test(part.nodeName)) return;
+    const own = Reflect.getOwnPropertyDescriptor(part, 'cloneNode');
+    part.cloneNode = withChildren => {
+      if (own) Reflect.defineProperty(part, 'cloneNode', own);
+      else Reflect.deleteProperty(part, 'cloneNode');
+      return document.adoptNode(this.documentWithoutCode.importNode(part, withChildren));
     };
   }
 
@@ -73,52 +72,62 @@ export class PrivateParts {
   }
 
   /**
-   * What an SVG <use> shows is fetched once the copy is made, without asking. From the page, it stays only when it was
-   * copied itself, whole. From a file of drawings, what is marked goes.
+   * An SVG <use> shows a drawing from elsewhere, which the library would look for on the page later, and not ask. So it is
+   * put in here if it was copied itself, whole; if not, the <use> goes. A drawing that isn't on the page, such as one in a
+   * file, has another name until `finish`: nothing that comes to the page later is taken for it.
    */
-  removeUnasked(copy: Element, shadowRoots: ShadowRoot[]): void {
-    const roots = [document, ...shadowRoots];
+  keepDrawings(copy: Element, drawings: Element, shadowRoots: ShadowRoot[]): void {
     for (const use of copy.querySelectorAll('use')) {
-      const id = (use.getAttribute('href') ?? use.getAttribute('xlink:href'))?.split('#')[1];
-      let shown: Element | null = null;
-      for (const root of id ? roots : []) shown ??= root.querySelector(`svg #${id}`);
-      if (shown && ![shown, ...shown.querySelectorAll('*')].every(part => this.copied.has(part))) use.remove();
+      const [file, id] = (use.getAttribute('href') ?? use.getAttribute('xlink:href') ?? '').split('#');
+      if (!id || drawings.querySelector(`#${id}`)) continue;
+      let drawing: Element | null = null;
+      for (const root of [document, ...shadowRoots]) drawing ??= root.querySelector(`svg #${id}`);
+      if (!drawing) use.setAttribute('href', `${file}#${id}${NotOnPage}`);
+      else if ([drawing, ...drawing.querySelectorAll('*')].every(part => this.copied.has(part))) {
+        drawings.append(this.documentWithoutCode.importNode(drawing, true));
+      } else use.remove();
     }
-    for (const part of copy.querySelectorAll(Marked)) part.remove();
+  }
+
+  /** Just before the picture is painted. What is marked in a file of drawings goes. */
+  finish(picture: Element): void {
+    for (const use of picture.querySelectorAll(`use[href$="${NotOnPage}"]`)) {
+      use.setAttribute('href', use.getAttribute('href')!.slice(0, -NotOnPage.length));
+    }
+    for (const part of picture.querySelectorAll(Marked)) part.remove();
   }
 }
 
 const Marked = '[data-private]';
+const NotOnPage = '-not-on-page';
 
 /**
- * Marked `data-private` or in something that is, as the page shows it: what a slot shows is in the slot, and a shadow tree
- * is in its host. Or showing something marked that can't be kept out by itself: a frame's whole page, a list's option, a
- * video's source.
+ * Marked `data-private`, or shown in something that is. Or showing something marked that can't be kept out by itself: a
+ * frame's whole page, a list's option, a video's source.
  */
 function isPrivate(part: Node): boolean {
-  for (let at: Node | null | undefined = part; at; at = ask(at, 'assignedSlot') ?? ask(at, 'parentNode') ?? hostOf(at)) {
+  for (let at: Node | null | undefined = part; at; at = shownIn(at)) {
     if (isElement(at) && Element.prototype.hasAttribute.call(at, 'data-private')) return true;
   }
   if ((part as HTMLIFrameElement).contentDocument?.documentElement?.hasAttribute('data-private')) return true;
   return /^(SELECT|PICTURE|VIDEO|OBJECT)$/.test(part.nodeName) && (part as Element).querySelector(Marked) !== null;
 }
 
+/** Its slot, or its parent; for a shadow tree or a frame's page, the element that shows it. */
+function shownIn(node: Node): Node | null | undefined {
+  const type = ask(node, 'nodeType');
+  if (type === Node.DOCUMENT_FRAGMENT_NODE) return (node as ShadowRoot).host;
+  if (type === Node.DOCUMENT_NODE) return ask(node as Document, 'defaultView')?.frameElement;
+  return ask(node as Element, 'assignedSlot') ?? ask(node, 'parentNode');
+}
+
 /** A form answers by the names of its fields: with one called "parentNode" in it, `form.parentNode` is that field. */
-function ask<Name extends 'assignedSlot' | 'nodeType' | 'parentNode'>(node: Node, name: Name): (Element & Text)[Name] | undefined {
+function ask<Of extends Node, Name extends keyof Of>(node: Of, name: Name): Of[Name] | undefined {
   return Reflect.get(Object.getPrototypeOf(node), name, node);
 }
 
 function isElement(node: Node): node is Element {
   return ask(node, 'nodeType') === Node.ELEMENT_NODE;
-}
-
-/** <name-card>, or a <div> that script has made into one. Safari before 17 can't tell. */
-function isCustomElement(node: Node): boolean {
-  return Boolean(node.ownerDocument?.defaultView?.customElements.getName?.(Object.getPrototypeOf(node).constructor));
-}
-
-function hostOf(node: Node): Element | undefined {
-  return ask(node, 'nodeType') === Node.DOCUMENT_FRAGMENT_NODE ? (node as ShadowRoot).host : undefined;
 }
 
 /** Boxes that show nothing, as large as a private part and in its place. */

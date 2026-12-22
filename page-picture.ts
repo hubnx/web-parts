@@ -28,9 +28,8 @@ const EmptyPixel = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALA
  */
 export async function takePagePicture(leaveOut: Element): Promise<string | null> {
   const {body} = document;
-  const privateParts = new PrivateParts(body);
+  const privateParts = new PrivateParts();
   try {
-    if (privateParts.areInCopy()) return null;
     // Loaded when a report opens: a visitor who never sends one never downloads it.
     const {createContext, destroyContext, domToPng} = await import('modern-screenshot');
     const width = innerWidth;
@@ -52,13 +51,14 @@ export async function takePagePicture(leaveOut: Element): Promise<string | null>
       // A <noscript>'s words came out as text in the copy, as if the page had said them.
       filter: part => part !== leaveOut && part.nodeName !== 'NOSCRIPT' && privateParts.mayCopy(part),
       onCloneEachNode: copy => privateParts.keepPlaces(copy),
-      onCloneNode: (copy): void => privateParts.removeUnasked(copy as Element, context.shadowRoots),
-      // Once more just before the picture is painted: the page may have changed while its fonts and pictures were loaded.
-      onCreateForeignObjectSvg: (svg): void => privateParts.removeUnasked(svg, context.shadowRoots),
+      onCloneNode: (copy): void => privateParts.keepDrawings(copy as Element, context.svgDefsElement!, context.shadowRoots),
+      onCreateForeignObjectSvg: svg => privateParts.finish(svg),
       timeout: 5000,
       fetchFn: async url => (onScreen.has(url) || url.startsWith('data:') ? false : EmptyPixel),
     });
     try {
+      // The library doesn't ask about <body> itself.
+      if (!privateParts.mayCopy(body)) return null;
       const picture = await domToPng(context);
       // A page replaced meanwhile has taken its marks along.
       return document.body !== body || privateParts.areInCopy() ? null : picture;

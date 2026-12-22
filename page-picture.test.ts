@@ -5,7 +5,7 @@ import {stripTypeScriptTypes} from 'node:module';
 import type {AddressInfo} from 'node:net';
 import {tmpdir} from 'node:os';
 import {delimiter, join} from 'node:path';
-import {expect, test} from 'vitest';
+import {expect, onTestFinished, test} from 'vitest';
 
 /**
  * A report's picture never shows what the page marks `data-private`. The browser itself draws the picture, so real ones are
@@ -26,6 +26,9 @@ const Browsers = [
 
 const RedPage = "<body style='margin: 0'><div style='display: block; width: 40px; height: 40px; background: red'></div>";
 const RedDrawing = (id: string) => `<g id="${id}" data-private><rect width="40" height="40" fill="red"/></g>`;
+/** A file of drawings. */
+const Drawings = `<svg xmlns="http://www.w3.org/2000/svg">
+  <g id="file-drawing"><rect width="40" height="40" fill="red"/></g>${RedDrawing('private-file-drawing')}</svg>`;
 const Red = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="40" height="40"%3E%3Crect width="40" height="40" fill="red"/%3E%3C/svg%3E';
 
 /** Each part is a red square of 40px on a white page: in the picture it's still there, or its place is blank. */
@@ -34,6 +37,12 @@ const Parts: Record<string, {html: string; inPicture: 'red' | 'blank'}> = {
   'a canvas without a mark': {html: '<canvas></canvas>', inPicture: 'red'},
   'a frame without a mark': {html: `<iframe srcdoc="${RedPage}"></iframe>`, inPicture: 'red'},
   'a drawing used without a mark': {html: '<svg><use href="#shared-drawing"/></svg>', inPicture: 'red'},
+  'a drawing in a file of drawings': {html: '<svg><use href="/drawings.svg#file-drawing"/></svg>', inPicture: 'red'},
+  'a drawing used in a frame that has it': {
+    html: `<iframe srcdoc="<body style='margin: 0'><svg style='display: block; width: 40px; height: 40px'>
+      <symbol id='frame-drawing'><rect width='40' height='40' fill='red'/></symbol><use href='#frame-drawing'/></svg>"></iframe>`,
+    inPicture: 'red',
+  },
   'a form with fields called matches and closest': {
     html: '<form class="red"> <input name="matches" hidden> <input name="closest" hidden></form>',
     inPicture: 'red',
@@ -67,8 +76,9 @@ const Parts: Record<string, {html: string; inPicture: 'red' | 'blank'}> = {
   'a drawing used again from a marked part': {html: '<svg><use href="#drawing-in-private-part"/></svg>', inPicture: 'blank'},
   'a drawing used again from a marked slot': {html: '<svg><use href="#drawing-in-private-slot"/></svg>', inPicture: 'blank'},
   'a form with a field called nodeType': {html: '<form data-private><input name="nodeType" hidden><div class="red"></div></form>', inPicture: 'blank'},
-  'a marked drawing in a file of drawings': {
-    html: `<svg><use href='data:image/svg+xml,${encodeURIComponent(`<svg>${RedDrawing('drawing-in-a-file')}</svg>`)}#drawing-in-a-file'/></svg>`,
+  'a marked drawing in a file of drawings': {html: '<svg><use href="/drawings.svg#private-file-drawing"/></svg>', inPicture: 'blank'},
+  'a drawing that comes in a marked part once the copy is made': {
+    html: '<svg><use href="#late-drawing"/><rect width="40" height="40" fill="url(#late-pattern)"/></svg>',
     inPicture: 'blank',
   },
   'a form in a marked slot, with a field called assignedSlot': {
@@ -77,6 +87,7 @@ const Parts: Record<string, {html: string; inPicture: 'red' | 'blank'}> = {
     inPicture: 'blank',
   },
   'what a custom element makes again in its copy': {html: '<name-card name="Zoe"></name-card>', inPicture: 'blank'},
+  'what a <body> with code of its own makes again in its copy': {html: '', inPicture: 'blank'},
 };
 
 /** Each has a red square of 12px beside something private: in the picture it's where it is on the page. */
@@ -118,6 +129,7 @@ const Page = `<!doctype html>
   dialog { box-sizing: border-box; width: 100%; max-width: none; height: 100%; max-height: none; background: blue; }
 </style>
 <script type="importmap">{"imports": {"modern-screenshot": "/modern-screenshot.js"}}</script>
+<body is="account-page" name="Zoe">
 <svg class="definitions">
   <g id="shared-drawing"><rect width="40" height="40" fill="red"/></g>
   ${RedDrawing('private-drawing')}
@@ -127,19 +139,38 @@ const Page = `<!doctype html>
   <template shadowrootmode="open"><slot data-private></slot></template>
   <svg class="definitions"><g id="drawing-in-private-slot"><rect width="40" height="40" fill="red"/></g></svg>
 </div>
-${Object.entries(Parts).map(([name, {html}], n) => `<div class="part" title="${name}" style="left: ${10 + (n % 10) * 50}px; top: ${10 + Math.floor(n / 10) * 50}px">${html}</div>`).join('\n')}
+<div data-private class="late"></div>
+${Object.entries(Parts).map(([name, {html}], n) => `<div class="part" title="${name}" style="left: ${10 + (n % 15) * 50}px; top: ${10 + Math.floor(n / 15) * 50}px">${html}</div>`).join('\n')}
 ${Object.entries(Neighbours).map(([name, html], n) => `<div class="neighbour" title="${name}" style="left: ${10 + (n % 6) * 125}px; top: ${170 + Math.floor(n / 6) * 85}px">${html}</div>`).join('\n')}
 <dialog>The report's own pop-up</dialog>
 <script type="module">
   import {takePagePicture} from '/page-picture.js';
   customElements.define('name-card', class extends HTMLElement {
     static observedAttributes = ['name'];
+    cloneNode = HTMLElement.prototype.cloneNode;
     attributeChangedCallback() {
       const fill = () => (this.innerHTML = '<div style="position: absolute; inset: 0; background: red"></div>');
       fill();
       queueMicrotask(fill);
     }
   });
+  // Safari has no such <body>.
+  customElements.define('account-page', class extends HTMLBodyElement {
+    static observedAttributes = ['name'];
+    attributeChangedCallback() {
+      const {left, top} = document.querySelector('.part:empty').style;
+      const box = '<div class="account" style="position: absolute; width: 40px; height: 40px; background: red"></div>';
+      this.insertAdjacentHTML('beforeend', box);
+      Object.assign(this.lastElementChild.style, {left, top});
+    }
+  }, {extends: 'body'});
+  // The library reads the page's styles once the copy is made: a drawing comes just then.
+  const {styleSheets} = document;
+  Object.defineProperty(document, 'styleSheets', {get: () => {
+    document.querySelector('.late').innerHTML = '<svg class="definitions"><g id="late-drawing"><rect width="40" height="40" fill="red"/>'
+      + '<pattern id="late-pattern" width="1" height="1"><rect width="40" height="40" fill="red"/></pattern></g></svg>';
+    return styleSheets;
+  }});
   const look = async () => {
     const picture = await takePagePicture(document.querySelector('dialog'));
     if (!picture) return null;
@@ -175,23 +206,34 @@ ${Object.entries(Neighbours).map(([name, html], n) => `<div class="neighbour" ti
       canvas.getContext('2d').fillRect(0, 0, canvas.width, canvas.height);
     }
     if (document.readyState !== 'complete') await new Promise(done => addEventListener('load', done, {once: true}));
-    document.querySelector('name-card div').setAttribute('data-private', '');
+    for (const made of document.querySelectorAll('name-card div, .account')) made.setAttribute('data-private', '');
     document.querySelector('dialog').showModal();
     scrollTo(0, 5);
     const before = document.documentElement.outerHTML;
     const [picture, anotherAtOnce] = await Promise.all([look(), look()]);
-    // Marked by the canvas after it, which is copied later.
     const [box, canvas] = document.querySelectorAll('.part > *');
-    canvas.toDataURL = () => {
-      box.setAttribute('data-private', '');
-      return HTMLCanvasElement.prototype.toDataURL.call(canvas);
+    const place = box.parentNode;
+    // The change is made by the canvas after the box, which is copied later.
+    const lookWithLate = async change => {
+      canvas.toDataURL = () => {
+        change();
+        return HTMLCanvasElement.prototype.toDataURL.call(canvas);
+      };
+      const picture = await look();
+      place.append(box);
+      box.removeAttribute('data-private');
+      return picture;
     };
-    const markedTooLate = await look();
-    box.removeAttribute('data-private');
+    const markedTooLate = await lookWithLate(() => box.setAttribute('data-private', ''));
+    const movedTooLate = await lookWithLate(() => document.querySelector('iframe[data-private]').contentDocument.body.append(box));
     document.documentElement.setAttribute('data-private', '');
     const wholePageMarked = await look();
     document.documentElement.removeAttribute('data-private');
-    await tell({picture, anotherAtOnce, markedTooLate, wholePageMarked, pageAsItWas: document.documentElement.outerHTML === before});
+    document.querySelector('.late').innerHTML = '';
+    // Only <name-card> has a cloneNode of its own, as before.
+    const withTheirOwn = [...document.querySelectorAll('*')].filter(part => Object.hasOwn(part, 'cloneNode')).map(part => part.nodeName);
+    const pageAsItWas = document.documentElement.outerHTML === before && withTheirOwn.join() === 'NAME-CARD';
+    await tell({picture, anotherAtOnce, markedTooLate, movedTooLate, wholePageMarked, pageAsItWas});
   } catch (error) {
     await tell({error: String(error?.stack ?? error)});
   }
@@ -213,6 +255,7 @@ function findProgram(programs: string[]): string | undefined {
 async function askBrowser(program: string, options: (profile: string) => string[]): Promise<Record<string, unknown>> {
   const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
   const files: Record<string, () => string> = {
+    '/drawings.svg': () => Drawings,
     '/modern-screenshot.js': () => read('./node_modules/modern-screenshot/dist/index.mjs'),
     ...Object.fromEntries(
       ['page-picture', 'private-parts', 'feedback-report'].map(name => [
@@ -230,11 +273,12 @@ async function askBrowser(program: string, options: (profile: string) => string[
       return;
     }
     const file = files[request.url ?? ''];
-    response.setHeader('content-type', file ? 'text/javascript' : 'text/html');
+    response.setHeader('content-type', !file ? 'text/html' : request.url!.endsWith('.svg') ? 'image/svg+xml' : 'text/javascript');
     response.end(file ? file() : Page);
   });
-  await new Promise<void>((listening, reject) => server.once('error', reject).listen(0, '127.0.0.1', listening));
   const profile = mkdtempSync(join(tmpdir(), 'web-parts-browser-'));
+  onTestFinished(() => rmSync(profile, {recursive: true, force: true, maxRetries: 20, retryDelay: 250}));
+  await new Promise<void>((listening, reject) => server.once('error', reject).listen(0, '127.0.0.1', listening));
   const browser = spawn(program, [...options(profile), `http://127.0.0.1:${(server.address() as AddressInfo).port}/`], {stdio: ['ignore', 'ignore', 'pipe']});
   let complaints = '';
   browser.stderr.on('data', chunk => (complaints = `${complaints}${chunk}`.slice(-2000)));
@@ -255,7 +299,6 @@ async function askBrowser(program: string, options: (profile: string) => string[
     await closed;
     server.closeAllConnections();
     server.close();
-    rmSync(profile, {recursive: true, force: true, maxRetries: 20, retryDelay: 250});
   }
 }
 
@@ -267,6 +310,8 @@ for (const {name, programs, options} of Browsers) {
       ...Object.fromEntries(Object.entries(Parts).map(([name, {inPicture}]) => [name, inPicture])),
       ...Object.fromEntries(Object.keys(Neighbours).map(name => [name, 'in its place'])),
     };
-    expect(await askBrowser(program, options)).toEqual({picture, anotherAtOnce: picture, markedTooLate: null, wholePageMarked: null, pageAsItWas: true});
+    expect(await askBrowser(program, options)).toEqual({
+      picture, anotherAtOnce: picture, markedTooLate: null, movedTooLate: null, wholePageMarked: null, pageAsItWas: true,
+    });
   });
 }
