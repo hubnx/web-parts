@@ -50,8 +50,12 @@ export class PrivateParts {
 
   /** An element's copy, with its children in it: the empty boxes go in between them. */
   keepPlaces(copy: Node): void {
+    const children = this.children.pop()!;
+    // A custom element's own code may have filled its copy first, with parts nobody was asked about.
+    const filled = /-/.test(copy.nodeName) ? copy.childNodes.length - children.filter(box => !box).length : 0;
+    for (let n = 0; n < filled; n++) copy.firstChild!.remove();
     let next = copy.firstChild;
-    for (const box of this.children.pop()!) {
+    for (const box of children) {
       if (box) copy.insertBefore(box, next);
       else next = next?.nextSibling ?? null;
     }

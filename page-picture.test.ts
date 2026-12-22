@@ -25,6 +25,7 @@ const Browsers = [
 ];
 
 const RedPage = "<body style='margin: 0'><div style='display: block; width: 40px; height: 40px; background: red'></div>";
+const RedDrawing = (id: string) => `<g id="${id}" data-private><rect width="40" height="40" fill="red"/></g>`;
 const Red = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="40" height="40"%3E%3Crect width="40" height="40" fill="red"/%3E%3C/svg%3E';
 
 /** Each part is a red square of 40px on a white page: in the picture it's still there, or its place is blank. */
@@ -66,6 +67,10 @@ const Parts: Record<string, {html: string; inPicture: 'red' | 'blank'}> = {
   'a drawing used again from a marked part': {html: '<svg><use href="#drawing-in-private-part"/></svg>', inPicture: 'blank'},
   'a drawing used again from a marked slot': {html: '<svg><use href="#drawing-in-private-slot"/></svg>', inPicture: 'blank'},
   'a form with a field called nodeType': {html: '<form data-private><input name="nodeType" hidden><div class="red"></div></form>', inPicture: 'blank'},
+  'a marked drawing in a file of drawings': {
+    html: `<svg><use href='data:image/svg+xml,${encodeURIComponent(`<svg>${RedDrawing('drawing-in-a-file')}</svg>`)}#drawing-in-a-file'/></svg>`,
+    inPicture: 'blank',
+  },
   'what a custom element makes again in its copy': {html: '<name-card name="Zoe"></name-card>', inPicture: 'blank'},
 };
 
@@ -107,7 +112,7 @@ const Page = `<!doctype html>
 <script type="importmap">{"imports": {"modern-screenshot": "/modern-screenshot.js"}}</script>
 <svg class="definitions">
   <g id="shared-drawing"><rect width="40" height="40" fill="red"/></g>
-  <g id="private-drawing" data-private><rect width="40" height="40" fill="red"/></g>
+  ${RedDrawing('private-drawing')}
 </svg>
 <div data-private><svg class="definitions"><g id="drawing-in-private-part"><rect width="40" height="40" fill="red"/></g></svg></div>
 <div>
@@ -122,9 +127,10 @@ ${Object.entries(Neighbours).map(([name, html], n) => `<div class="neighbour" ti
   customElements.define('name-card', class extends HTMLElement {
     static observedAttributes = ['name'];
     attributeChangedCallback() {
-      this.innerHTML = '<div data-private style="position: absolute; inset: 0; background: red"></div>';
+      this.innerHTML = '<div style="position: absolute; inset: 0; background: red"></div>';
     }
   });
+  document.querySelector('name-card div').setAttribute('data-private', '');
   const look = async () => {
     const picture = await takePagePicture(document.querySelector('dialog'));
     if (!picture) return null;
