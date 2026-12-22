@@ -25,18 +25,21 @@ const Browsers = [
 ];
 
 const RedPage = "<body style='margin: 0'><div style='display: block; width: 40px; height: 40px; background: red'></div>";
-const RedDrawing = (id: string) => `<g id="${id}" data-private><rect width="40" height="40" fill="red"/></g>`;
-/** A file of drawings. */
-const Drawings = `<svg xmlns="http://www.w3.org/2000/svg">
-  <g id="file-drawing"><rect width="40" height="40" fill="red"/></g>${RedDrawing('private-file-drawing')}</svg>`;
+const RedDrawing = (id: string) => `<g id="${id}" data-private=""><rect width="40" height="40" fill="red"/></g>`;
+/** A red picture, and a file of drawings. */
+const Drawings = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="red"/><defs>
+  <g id="file-drawing"><rect width="40" height="40" fill="red"/></g>${RedDrawing('private-file-drawing')}</defs></svg>`;
 const Red = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="40" height="40"%3E%3Crect width="40" height="40" fill="red"/%3E%3C/svg%3E';
+const Blank = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E';
 
 /** Each part is a red square of 40px on a white page: in the picture it's still there, or its place is blank. */
 const Parts: Record<string, {html: string; inPicture: 'red' | 'blank'}> = {
   'a box without a mark': {html: '<div class="red"></div>', inPicture: 'red'},
   'a canvas without a mark': {html: '<canvas></canvas>', inPicture: 'red'},
   'a frame without a mark': {html: `<iframe srcdoc="${RedPage}"></iframe>`, inPicture: 'red'},
+  'a picture without a mark': {html: '<img src="/drawings.svg">', inPicture: 'red'},
   'a drawing used without a mark': {html: '<svg><use href="#shared-drawing"/></svg>', inPicture: 'red'},
+  'a drawing with a number for a name': {html: '<svg><use href="#123"/></svg>', inPicture: 'red'},
   'a drawing in a file of drawings': {html: '<svg><use href="/drawings.svg#file-drawing"/></svg>', inPicture: 'red'},
   'a drawing used in a frame that has it': {
     html: `<iframe srcdoc="<body style='margin: 0'><svg style='display: block; width: 40px; height: 40px'>
@@ -87,7 +90,7 @@ const Parts: Record<string, {html: string; inPicture: 'red' | 'blank'}> = {
     inPicture: 'blank',
   },
   'what a custom element makes again in its copy': {html: '<name-card name="Zoe"></name-card>', inPicture: 'blank'},
-  'what a <body> with code of its own makes again in its copy': {html: '', inPicture: 'blank'},
+  'what a picture with code of its own adds beside its copy': {html: `<img is="named-photo" src="${Blank}">`, inPicture: 'blank'},
 };
 
 /** Each has a red square of 12px beside something private: in the picture it's where it is on the page. */
@@ -129,9 +132,9 @@ const Page = `<!doctype html>
   dialog { box-sizing: border-box; width: 100%; max-width: none; height: 100%; max-height: none; background: blue; }
 </style>
 <script type="importmap">{"imports": {"modern-screenshot": "/modern-screenshot.js"}}</script>
-<body is="account-page" name="Zoe">
 <svg class="definitions">
   <g id="shared-drawing"><rect width="40" height="40" fill="red"/></g>
+  <g id="123"><rect width="40" height="40" fill="red"/></g>
   ${RedDrawing('private-drawing')}
 </svg>
 <div data-private><svg class="definitions"><g id="drawing-in-private-part"><rect width="40" height="40" fill="red"/></g></svg></div>
@@ -154,16 +157,16 @@ ${Object.entries(Neighbours).map(([name, html], n) => `<div class="neighbour" ti
       queueMicrotask(fill);
     }
   });
-  // Safari has no such <body>.
-  customElements.define('account-page', class extends HTMLBodyElement {
-    static observedAttributes = ['name'];
+  // Safari has no such pictures.
+  customElements.define('named-photo', class extends HTMLImageElement {
+    static observedAttributes = ['src'];
     attributeChangedCallback() {
-      const {left, top} = document.querySelector('.part:empty').style;
-      const box = '<div class="account" style="position: absolute; width: 40px; height: 40px; background: red"></div>';
-      this.insertAdjacentHTML('beforeend', box);
-      Object.assign(this.lastElementChild.style, {left, top});
+      const name = document.createElement('div');
+      name.className = 'name';
+      name.style = 'position: absolute; inset: 0; background: red';
+      this.after(name);
     }
-  }, {extends: 'body'});
+  }, {extends: 'img'});
   // The library reads the page's styles once the copy is made: a drawing comes just then.
   const {styleSheets} = document;
   Object.defineProperty(document, 'styleSheets', {get: () => {
@@ -206,7 +209,7 @@ ${Object.entries(Neighbours).map(([name, html], n) => `<div class="neighbour" ti
       canvas.getContext('2d').fillRect(0, 0, canvas.width, canvas.height);
     }
     if (document.readyState !== 'complete') await new Promise(done => addEventListener('load', done, {once: true}));
-    for (const made of document.querySelectorAll('name-card div, .account')) made.setAttribute('data-private', '');
+    for (const made of document.querySelectorAll('name-card div, .name')) made.setAttribute('data-private', '');
     document.querySelector('dialog').showModal();
     scrollTo(0, 5);
     const before = document.documentElement.outerHTML;
@@ -229,11 +232,15 @@ ${Object.entries(Neighbours).map(([name, html], n) => `<div class="neighbour" ti
     document.documentElement.setAttribute('data-private', '');
     const wholePageMarked = await look();
     document.documentElement.removeAttribute('data-private');
+    // As the browser makes a <body> into a custom element.
+    Object.setPrototypeOf(document.body, class extends HTMLBodyElement {}.prototype);
+    const bodyWithCode = await look();
+    Object.setPrototypeOf(document.body, HTMLBodyElement.prototype);
     document.querySelector('.late').innerHTML = '';
-    // Only <name-card> has a cloneNode of its own, as before.
-    const withTheirOwn = [...document.querySelectorAll('*')].filter(part => Object.hasOwn(part, 'cloneNode')).map(part => part.nodeName);
-    const pageAsItWas = document.documentElement.outerHTML === before && withTheirOwn.join() === 'NAME-CARD';
-    await tell({picture, anotherAtOnce, markedTooLate, movedTooLate, wholePageMarked, pageAsItWas});
+    const pageAsItWas = document.documentElement.outerHTML === before
+      && Object.hasOwn(document.querySelector('name-card'), 'cloneNode')
+      && [...document.querySelectorAll('*')].every(part => part.cloneNode === Node.prototype.cloneNode);
+    await tell({picture, anotherAtOnce, markedTooLate, movedTooLate, wholePageMarked, bodyWithCode, pageAsItWas});
   } catch (error) {
     await tell({error: String(error?.stack ?? error)});
   }
@@ -311,7 +318,7 @@ for (const {name, programs, options} of Browsers) {
       ...Object.fromEntries(Object.keys(Neighbours).map(name => [name, 'in its place'])),
     };
     expect(await askBrowser(program, options)).toEqual({
-      picture, anotherAtOnce: picture, markedTooLate: null, movedTooLate: null, wholePageMarked: null, pageAsItWas: true,
+      picture, anotherAtOnce: picture, markedTooLate: null, movedTooLate: null, wholePageMarked: null, bodyWithCode: null, pageAsItWas: true,
     });
   });
 }

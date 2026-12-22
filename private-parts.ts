@@ -23,6 +23,8 @@ export class PrivateParts {
    * copied one.
    */
   private readonly children: (Node | null)[][] = [[]];
+  /** Each SVG <use> in the copy, and the name of the drawing it shows. */
+  private readonly uses = new Map<Element, string>();
   private readonly documentWithoutCode = document.implementation.createHTMLDocument('');
 
   /** Whether something copied is private, as when it was marked only after its copy was made. */
@@ -32,7 +34,7 @@ export class PrivateParts {
 
   mayCopy(part: Node): boolean {
     const siblings = this.children.at(-1)!;
-    if (isPrivate(part)) {
+    if (isPrivate(part) || (CopiedOnPage.test(part.nodeName) && hasCode(part))) {
       siblings.push(...emptyBoxes(part));
       return false;
     }
@@ -46,14 +48,13 @@ export class PrivateParts {
 
   /**
    * A custom element's own code would fill its copy anew, with parts nobody was asked about. No code runs in a document that
-   * isn't shown, so every copy is made there. The library asks for it right after `mayCopy`, before the page can.
+   * isn't shown, so copies are made there. The library asks for one right after `mayCopy`, before the page can.
    */
   private expectCopy(part: Node): void {
     this.copied.add(part);
     if (part.nodeType === Node.TEXT_NODE) return;
     this.children.push([]);
-    // These are copied another way: as a picture, or as the page in them.
-    if (/^(CANVAS|IFRAME|IMG|VIDEO)$/.test(part.nodeName)) return;
+    if (CopiedOnPage.test(part.nodeName)) return;
     const own = Reflect.getOwnPropertyDescriptor(part, 'cloneNode');
     part.cloneNode = withChildren => {
       if (own) Reflect.defineProperty(part, 'cloneNode', own);
@@ -73,33 +74,44 @@ export class PrivateParts {
 
   /**
    * An SVG <use> shows a drawing from elsewhere, which the library would look for on the page later, and not ask. So it is
-   * put in here if it was copied itself, whole; if not, the <use> goes. A drawing that isn't on the page, such as one in a
-   * file, has another name until `finish`: nothing that comes to the page later is taken for it.
+   * put in here if it was copied itself, whole; if not, the <use> goes. Until `finish`, each <use> asks for a drawing that no
+   * page has, so that the library only fetches the file of one that isn't on this page.
    */
   keepDrawings(copy: Element, drawings: Element, shadowRoots: ShadowRoot[]): void {
     for (const use of copy.querySelectorAll('use')) {
       const [file, id] = (use.getAttribute('href') ?? use.getAttribute('xlink:href') ?? '').split('#');
-      if (!id || drawings.querySelector(`#${id}`)) continue;
+      if (!id) continue;
+      const named = `#${CSS.escape(id)}`;
       let drawing: Element | null = null;
-      for (const root of [document, ...shadowRoots]) drawing ??= root.querySelector(`svg #${id}`);
-      if (!drawing) use.setAttribute('href', `${file}#${id}${NotOnPage}`);
-      else if ([drawing, ...drawing.querySelectorAll('*')].every(part => this.copied.has(part))) {
+      for (const root of [document, ...shadowRoots]) drawing ??= root.querySelector(`svg ${named}`);
+      if (drawing && !drawings.querySelector(named)) {
+        if (![drawing, ...drawing.querySelectorAll('*')].every(part => this.copied.has(part))) {
+          use.remove();
+          continue;
+        }
         drawings.append(this.documentWithoutCode.importNode(drawing, true));
-      } else use.remove();
+      }
+      use.setAttribute('href', `${drawing ? '' : file}#none:not(*)`);
+      this.uses.set(use, id);
     }
   }
 
   /** Just before the picture is painted. What is marked in a file of drawings goes. */
   finish(picture: Element): void {
-    for (const use of picture.querySelectorAll(`use[href$="${NotOnPage}"]`)) {
-      use.setAttribute('href', use.getAttribute('href')!.slice(0, -NotOnPage.length));
-    }
+    for (const [use, id] of this.uses) use.setAttribute('href', `#${id}`);
     for (const part of picture.querySelectorAll(Marked)) part.remove();
   }
 }
 
 const Marked = '[data-private]';
-const NotOnPage = '-not-on-page';
+
+/** The library copies these in its own way, on the page, where code of their own would run. */
+const CopiedOnPage = /^(BODY|CANVAS|IFRAME|VIDEO)$/;
+
+/** Whether the page has made an element into a custom one: each class of the browser's own has a tag, and this one hasn't. */
+function hasCode(part: Node): boolean {
+  return !Object.hasOwn(Object.getPrototypeOf(part), Symbol.toStringTag);
+}
 
 /**
  * Marked `data-private`, or shown in something that is. Or showing something marked that can't be kept out by itself: a
