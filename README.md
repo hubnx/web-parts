@@ -196,9 +196,11 @@ Every `<a href="/feedback/">` then opens the report pop-up over the page. The pa
 dependency, loaded only when a report opens).
 
 An element marked `data-private` is never copied into the picture, nor is anything in it: words, a canvas, a video or a
-frame. An empty box keeps its place. Mark it before it shows anything private: when something is marked while its picture
-is being taken, the report goes without one. A mark inside a closed shadow root can't be seen from outside, so mark the
+frame. An empty box keeps its place. Mark it before it shows anything private: when something is marked only after it was
+copied, the report goes without a picture. A mark inside a closed shadow root can't be seen from outside, so mark the
 element that has it.
+
+A page with a `<video>` that has nothing to play yet gets no picture: the library waits for it, and the words go alone.
 
 A report carries the page's address. An app whose address can say something private, such as where a map is looking,
 passes `address: () => string` with its key and name, and the report carries that instead.

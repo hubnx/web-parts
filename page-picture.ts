@@ -18,8 +18,6 @@ export interface Mark {
 /** The screen itself, up to 2,400px wide and 2.4 million pixels: text stays readable without a huge file. */
 const MaxWidth = 2400;
 const MaxPixels = 2_400_000;
-/** A video with nothing to play keeps the library waiting for good. After a minute, the report goes without a picture. */
-const MaxWait = 60_000;
 /** A transparent 1×1 GIF, in place of every picture off screen, which nobody would see. */
 const EmptyPixel = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
@@ -29,7 +27,8 @@ const EmptyPixel = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALA
  * in it was marked only after it had been copied.
  */
 export async function takePagePicture(leaveOut: Element): Promise<string | null> {
-  const privateParts = new PrivateParts();
+  const {body} = document;
+  const privateParts = new PrivateParts(body);
   try {
     if (privateParts.areInCopy()) return null;
     // Loaded when a report opens: a visitor who never sends one never downloads it.
@@ -42,23 +41,25 @@ export async function takePagePicture(leaveOut: Element): Promise<string | null>
       const box = image.getBoundingClientRect();
       if (box.bottom > 0 && box.right > 0 && box.top < height && box.left < width) onScreen.add(image.currentSrc || image.src);
     }
-    const context = await createContext(document.body, {
+    const context = await createContext(body, {
       width,
       height,
       scale: Math.min(1, MaxWidth / width, Math.sqrt(MaxPixels / (width * height))),
       // The body carries the page's colour; without it the PNG is transparent wherever the page shows through.
-      backgroundColor: getComputedStyle(document.body).backgroundColor,
+      backgroundColor: getComputedStyle(body).backgroundColor,
       // The copy of <body> is drawn from its top: moved up by the scroll, it shows what is on screen.
       style: {margin: '0', ...(scrollX || scrollY ? {transform: `translate(${-scrollX}px, ${-scrollY}px)`} : {})},
       // A <noscript>'s words came out as text in the copy, as if the page had said them.
       filter: part => part !== leaveOut && part.nodeName !== 'NOSCRIPT' && privateParts.mayCopy(part),
       onCloneEachNode: copy => privateParts.keepPlaces(copy),
       onCloneNode: (copy): void => privateParts.removeUses(copy as Element, context.shadowRoots),
+      // A custom element's own code can fill its copy anew, with parts it marks itself, and a file of drawings can hold some.
+      onCreateForeignObjectSvg: svg => svg.querySelectorAll('[data-private]').forEach(part => part.remove()),
       timeout: 5000,
       fetchFn: async url => (onScreen.has(url) || url.startsWith('data:') ? false : EmptyPixel),
     });
     try {
-      const picture = await Promise.race([domToPng(context), new Promise<null>(done => setTimeout(done, MaxWait, null))]);
+      const picture = await domToPng(context);
       return privateParts.areInCopy() ? null : picture;
     } finally {
       // Else the library's own frame stays in the page when a picture fails.

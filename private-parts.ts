@@ -17,13 +17,17 @@ const PlaceStyles = [
  * it, and then its copy is ready (`keepPlaces`).
  */
 export class PrivateParts {
-  /** <html> and <body> are never asked about. */
-  private readonly copied = new Set<Node>([document.documentElement, document.body]);
+  private readonly copied: Set<Node>;
   /**
    * For each element being copied, the innermost last, its children so far: empty boxes for a private one, null for a
    * copied one.
    */
   private readonly children: (Node | null)[][] = [[]];
+
+  /** <body> itself is never asked about. */
+  constructor(body: Element) {
+    this.copied = new Set([body]);
+  }
 
   /** Whether something copied is private, as when it was marked only after its copy was made. */
   areInCopy(): boolean {
@@ -54,29 +58,34 @@ export class PrivateParts {
   }
 
   /**
-   * What an SVG <use> shows is fetched from the page after the copy is made, without asking. One that shows a private part
-   * goes.
+   * What an SVG <use> shows is fetched from the page after the copy is made, without asking. It stays only when that was
+   * copied itself, whole, or isn't in the page at all but in a file of drawings.
    */
   removeUses(copy: Element, shadowRoots: ShadowRoot[]): void {
+    const roots = [document, ...shadowRoots];
     for (const use of copy.querySelectorAll('use')) {
       const id = (use.getAttribute('href') ?? use.getAttribute('xlink:href'))?.split('#')[1];
-      const shown = id ? [document, ...shadowRoots].map(root => root.querySelector(`svg #${id}`)) : [];
-      if (shown.some(part => part?.closest('[data-private]') || part?.querySelector('[data-private]'))) use.remove();
+      let shown: Element | null = null;
+      for (const root of id ? roots : []) shown ??= root.querySelector(`svg #${id}`);
+      if (shown && ![shown, ...shown.querySelectorAll('*')].every(part => this.copied.has(part))) use.remove();
     }
   }
 }
 
+const Marked = '[data-private]';
+
 /**
- * Marked `data-private`, or showing something marked that can't be kept out by itself: what a slot shows, a frame's whole
- * page, a list's option, a video's source.
+ * Marked `data-private` or in something that is, or showing something marked that can't be kept out by itself: what a slot
+ * shows, a frame's whole page, a list's option, a video's source.
  */
 function isPrivate(part: Node): boolean {
-  if ((part as Element | Text).assignedSlot?.hasAttribute('data-private')) return true;
-  if (part.nodeType !== Node.ELEMENT_NODE) return false;
+  if ((part as Element | Text).assignedSlot?.closest(Marked)) return true;
+  if (part.nodeType === Node.TEXT_NODE) return Boolean(part.parentElement?.closest(Marked));
   const element = part as Element;
-  const framed = (element as HTMLIFrameElement).contentDocument?.documentElement;
-  if (element.hasAttribute('data-private') || framed?.hasAttribute('data-private')) return true;
-  return element.matches('select, picture, video, object') && element.querySelector('[data-private]') !== null;
+  // A form answers by the names of its fields: with one called "closest" in it, its own `closest` is that field.
+  if (Element.prototype.closest.call(element, Marked)) return true;
+  if ((element as HTMLIFrameElement).contentDocument?.documentElement?.hasAttribute('data-private')) return true;
+  return /^(SELECT|PICTURE|VIDEO|OBJECT)$/.test(element.nodeName) && element.querySelector(Marked) !== null;
 }
 
 /** Boxes that show nothing, as large as a private part and in its place. */
@@ -92,7 +101,8 @@ function emptyBoxes(part: Node): Node[] {
   const box = emptyBox(element, Object.fromEntries(PlaceStyles.map(name => [name, style.getPropertyValue(name)])));
   if (width === 'auto') {
     // In a line of words, an element is as large as what is in it.
-    for (const child of (element.shadowRoot ?? element).childNodes) box.append(...emptyBoxes(child));
+    const assigned = element.nodeName === 'SLOT' ? (part as HTMLSlotElement).assignedNodes() : [];
+    for (const child of assigned.length ? assigned : (element.shadowRoot ?? element).childNodes) box.append(...emptyBoxes(child));
     return [box];
   }
   setStyles(box, {
@@ -107,11 +117,11 @@ function emptyBoxes(part: Node): Node[] {
   });
   // In a line of words, a box stands on it by its own words. One without any (a picture), or that scrolls, stands on its
   // lower edge, as an empty box does.
-  const hasWords = display !== 'inline' && (/\S/.test(element.textContent) || element.matches('input'));
+  const hasWords = display !== 'inline' && (/\S/.test(element.textContent) || element.nodeName === 'INPUT');
   if (hasWords && !/auto|scroll|hidden/.test(overflowY)) {
     if (display.startsWith('inline-')) {
       // A button's words are in its middle; of any other box's, the last line counts.
-      const lastLine = display === 'inline-block' && !element.matches('button, input, select');
+      const lastLine = display === 'inline-block' && !/^(BUTTON|INPUT|SELECT)$/.test(element.nodeName);
       setStyles(box, {display: 'inline-flex', 'align-items': lastLine ? 'flex-end' : 'center'});
     }
     box.append(NoWords);
@@ -137,7 +147,7 @@ const NoWords = '\u200b';
 
 /** A table's cell and the label of a <details> have their place by name. */
 function emptyBox(element: Element, styles: Record<string, string>): HTMLElement {
-  const box = document.createElement(element.matches('td, th, summary') ? element.nodeName : 'div');
+  const box = document.createElement(/^(TD|TH|SUMMARY)$/.test(element.nodeName) ? element.nodeName : 'div');
   for (const name of ['colspan', 'rowspan']) {
     const cells = element.getAttribute(name);
     if (cells) box.setAttribute(name, cells);

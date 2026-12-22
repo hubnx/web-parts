@@ -33,6 +33,7 @@ const Parts: Record<string, {html: string; inPicture: 'red' | 'blank'}> = {
   'a canvas without a mark': {html: '<canvas></canvas>', inPicture: 'red'},
   'a frame without a mark': {html: `<iframe srcdoc="${RedPage}"></iframe>`, inPicture: 'red'},
   'a drawing used without a mark': {html: '<svg><use href="#shared-drawing"/></svg>', inPicture: 'red'},
+  'a form with a field called closest': {html: '<form class="red"><input name="closest" hidden></form>', inPicture: 'red'},
   'a box': {html: '<div data-private class="red"></div>', inPicture: 'blank'},
   'words': {html: '<span data-private class="words">Words</span>', inPicture: 'blank'},
   'a picture': {html: `<img data-private src='${Red}'>`, inPicture: 'blank'},
@@ -60,6 +61,9 @@ const Parts: Record<string, {html: string; inPicture: 'red' | 'blank'}> = {
   },
   'a marked drawing used again': {html: '<svg><use href="#private-drawing"/></svg>', inPicture: 'blank'},
   'a drawing used again from a marked part': {html: '<svg><use href="#drawing-in-private-part"/></svg>', inPicture: 'blank'},
+  'a drawing used again from a marked slot': {html: '<svg><use href="#drawing-in-private-slot"/></svg>', inPicture: 'blank'},
+  'a form with a field called nodeType': {html: '<form data-private class="red"><input name="nodeType" hidden></form>', inPicture: 'blank'},
+  'what a custom element makes again in its copy': {html: '<name-card name="Zoe"></name-card>', inPicture: 'blank'},
 };
 
 /** Each has a red square of 12px beside something private: in the picture it's where it is on the page. */
@@ -103,11 +107,21 @@ const Page = `<!doctype html>
   <g id="private-drawing" data-private><rect width="40" height="40" fill="red"/></g>
 </svg>
 <div data-private><svg class="definitions"><g id="drawing-in-private-part"><rect width="40" height="40" fill="red"/></g></svg></div>
+<div>
+  <template shadowrootmode="open"><slot data-private></slot></template>
+  <svg class="definitions"><g id="drawing-in-private-slot"><rect width="40" height="40" fill="red"/></g></svg>
+</div>
 ${Object.entries(Parts).map(([name, {html}], n) => `<div class="part" title="${name}" style="left: ${10 + (n % 10) * 50}px; top: ${10 + Math.floor(n / 10) * 50}px">${html}</div>`).join('\n')}
 ${Object.entries(Neighbours).map(([name, html], n) => `<div class="neighbour" title="${name}" style="left: ${10 + (n % 6) * 125}px; top: ${170 + Math.floor(n / 6) * 85}px">${html}</div>`).join('\n')}
 <dialog>The report's own pop-up</dialog>
 <script type="module">
   import {takePagePicture} from '/page-picture.js';
+  customElements.define('name-card', class extends HTMLElement {
+    static observedAttributes = ['name'];
+    attributeChangedCallback() {
+      this.innerHTML = '<div data-private class="red"></div>';
+    }
+  });
   const look = async () => {
     const picture = await takePagePicture(document.querySelector('dialog'));
     if (!picture) return null;
@@ -136,14 +150,6 @@ ${Object.entries(Neighbours).map(([name, html], n) => `<div class="neighbour" ti
     });
     return Object.fromEntries([...parts, ...neighbours]);
   };
-  const lookWhile = async (element, change) => {
-    const looking = look();
-    change?.();
-    element.setAttribute('data-private', '');
-    const seen = await looking;
-    element.removeAttribute('data-private');
-    return seen;
-  };
   const tell = result => fetch('/result', {method: 'POST', body: JSON.stringify(result)});
   try {
     for (const canvas of document.querySelectorAll('canvas')) {
@@ -155,10 +161,17 @@ ${Object.entries(Neighbours).map(([name, html], n) => `<div class="neighbour" ti
     scrollTo(0, 5);
     const before = document.documentElement.outerHTML;
     const [picture, anotherAtOnce] = await Promise.all([look(), look()]);
-    const markedTooLate = await lookWhile(document.documentElement);
-    document.body.setAttribute('data-private', '');
+    // Marked by the canvas after it, which is copied later.
+    const [box, canvas] = document.querySelectorAll('.part > *');
+    canvas.toDataURL = () => {
+      box.setAttribute('data-private', '');
+      return HTMLCanvasElement.prototype.toDataURL.call(canvas);
+    };
+    const markedTooLate = await look();
+    box.removeAttribute('data-private');
+    document.documentElement.setAttribute('data-private', '');
     const wholePageMarked = await look();
-    document.body.removeAttribute('data-private');
+    document.documentElement.removeAttribute('data-private');
     await tell({picture, anotherAtOnce, markedTooLate, wholePageMarked, pageAsItWas: document.documentElement.outerHTML === before});
   } catch (error) {
     await tell({error: String(error?.stack ?? error)});
@@ -219,7 +232,7 @@ async function askBrowser(program: string, options: (profile: string) => string[
     });
   } finally {
     clearTimeout(limit);
-    browser.kill();
+    browser.kill('SIGKILL');
     await closed;
     server.closeAllConnections();
     server.close();
