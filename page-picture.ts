@@ -4,6 +4,7 @@
 // report-a-problem, whose findings they carry.
 
 import {PictureMaxChars} from './feedback-report.ts';
+import {PrivateParts} from './private-parts.ts';
 
 /** A box drawn on the picture, in fractions of its width and height: red round what is meant, or solid over what is private. */
 export interface Mark {
@@ -20,11 +21,17 @@ const MaxPixels = 2_400_000;
 /** A transparent 1×1 GIF, in place of every picture off screen, which nobody would see. */
 const EmptyPixel = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
-/** The visible part of the page, without `leaveOut` (the report's own pop-up); null when it can't be taken. */
+/**
+ * The visible part of the page, without `leaveOut` (the report's own pop-up). What the page marks `data-private` (a line
+ * of your own text) is never copied: an empty box keeps its place. Null when the picture can't be taken, or when something
+ * in it was marked only after it had been copied.
+ */
 export async function takePagePicture(leaveOut: Element): Promise<string | null> {
+  const privateParts = new PrivateParts();
   try {
+    if (privateParts.areInCopy()) return null;
     // Loaded when a report opens: a visitor who never sends one never downloads it.
-    const {domToPng} = await import('modern-screenshot');
+    const {createContext, destroyContext, domToPng} = await import('modern-screenshot');
     const width = innerWidth;
     const height = innerHeight;
     // The library inlines every picture in the page; a guide page's screenshots far below took seconds.
@@ -33,7 +40,7 @@ export async function takePagePicture(leaveOut: Element): Promise<string | null>
       const box = image.getBoundingClientRect();
       if (box.bottom > 0 && box.right > 0 && box.top < height && box.left < width) onScreen.add(image.currentSrc || image.src);
     }
-    return await domToPng(document.body, {
+    const context = await createContext(document.body, {
       width,
       height,
       scale: Math.min(1, MaxWidth / width, Math.sqrt(MaxPixels / (width * height))),
@@ -42,16 +49,19 @@ export async function takePagePicture(leaveOut: Element): Promise<string | null>
       // The copy of <body> is drawn from its top: moved up by the scroll, it shows what is on screen.
       style: {margin: '0', ...(scrollX || scrollY ? {transform: `translate(${-scrollX}px, ${-scrollY}px)`} : {})},
       // A <noscript>'s words came out as text in the copy, as if the page had said them.
-      filter: node => node !== leaveOut && node.nodeName !== 'NOSCRIPT',
-      // What the page marks private (a line of your own text) keeps its place in the picture, blank. Called once, with
-      // the whole copy of the page (a check of the copy's top alone hid nothing: a code review's fix, 2026-11-11).
-      onCloneNode: copy => {
-        if (copy.nodeType !== Node.ELEMENT_NODE) return;
-        for (const element of (copy as Element).querySelectorAll<HTMLElement>('[data-private]')) element.style.visibility = 'hidden';
-      },
+      filter: part => part !== leaveOut && part.nodeName !== 'NOSCRIPT' && privateParts.mayCopy(part),
+      onCloneEachNode: copy => privateParts.keepPlaces(copy),
+      onCloneNode: (copy): void => privateParts.removeUses(copy as Element, context.shadowRoots),
       timeout: 5000,
       fetchFn: async url => (onScreen.has(url) || url.startsWith('data:') ? false : EmptyPixel),
     });
+    try {
+      const picture = await domToPng(context);
+      return privateParts.areInCopy() ? null : picture;
+    } finally {
+      // Else the library's own frame stays in the page when a picture fails.
+      destroyContext(context);
+    }
   } catch (error) {
     // No picture is not a failure: the words are the report.
     console.error('PAGE_PICTURE_FAILED', error);

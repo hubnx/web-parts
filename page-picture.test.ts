@@ -1,0 +1,240 @@
+import {spawn} from 'node:child_process';
+import {accessSync, constants, mkdtempSync, readFileSync, rmSync} from 'node:fs';
+import {createServer} from 'node:http';
+import {stripTypeScriptTypes} from 'node:module';
+import type {AddressInfo} from 'node:net';
+import {tmpdir} from 'node:os';
+import {delimiter, join} from 'node:path';
+import {expect, test} from 'vitest';
+
+/**
+ * A report's picture never shows what the page marks `data-private`. The browser itself draws the picture, so real ones are
+ * asked: Chrome and Firefox, which GitHub's Ubuntu has. Elsewhere, one that isn't installed is skipped.
+ */
+const Browsers = [
+  {
+    name: 'Chrome',
+    programs: ['google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'],
+    options: (profile: string) => ['--headless=new', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${profile}`],
+  },
+  {
+    name: 'Firefox',
+    programs: ['firefox', '/Applications/Firefox.app/Contents/MacOS/firefox'],
+    options: (profile: string) => ['--headless', '--no-remote', '--profile', profile],
+  },
+];
+
+const RedPage = "<body style='margin: 0'><div style='display: block; width: 40px; height: 40px; background: red'></div>";
+const Red = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="40" height="40"%3E%3Crect width="40" height="40" fill="red"/%3E%3C/svg%3E';
+
+/** Each part is a red square of 40px on a white page: in the picture it's still there, or its place is blank. */
+const Parts: Record<string, {html: string; inPicture: 'red' | 'blank'}> = {
+  'a box without a mark': {html: '<div class="red"></div>', inPicture: 'red'},
+  'a canvas without a mark': {html: '<canvas></canvas>', inPicture: 'red'},
+  'a frame without a mark': {html: `<iframe srcdoc="${RedPage}"></iframe>`, inPicture: 'red'},
+  'a drawing used without a mark': {html: '<svg><use href="#shared-drawing"/></svg>', inPicture: 'red'},
+  'a box': {html: '<div data-private class="red"></div>', inPicture: 'blank'},
+  'words': {html: '<span data-private class="words">Words</span>', inPicture: 'blank'},
+  'a picture': {html: `<img data-private src='${Red}'>`, inPicture: 'blank'},
+  'a canvas': {html: '<canvas data-private></canvas>', inPicture: 'blank'},
+  'a video': {html: `<video data-private poster='${Red}'></video>`, inPicture: 'blank'},
+  'a frame': {html: `<iframe data-private srcdoc="${RedPage}"></iframe>`, inPicture: 'blank'},
+  'a frame with a marked canvas': {html: `<iframe srcdoc="${RedPage.replace('<div', '<canvas data-private').replace('</div>', '</canvas>')}"></iframe>`, inPicture: 'blank'},
+  'a frame whose whole page is marked': {html: `<iframe srcdoc="<html data-private>${RedPage}"></iframe>`, inPicture: 'blank'},
+  'a box with a canvas in it': {html: '<div data-private><canvas></canvas></div>', inPicture: 'blank'},
+  'a box shown inside a hidden one': {
+    html: '<div style="visibility: hidden"><div data-private style="visibility: visible"><div class="red"></div></div></div>',
+    inPicture: 'blank',
+  },
+  'an element without a box of its own': {html: '<div data-private style="display: contents"><div class="red"></div></div>', inPicture: 'blank'},
+  'what a style adds before one': {html: '<div data-private class="red-before"></div>', inPicture: 'blank'},
+  'what a slot shows': {html: '<div><template shadowrootmode="open"><slot data-private></slot></template><div class="red"></div></div>', inPicture: 'blank'},
+  'a box in a shadow tree': {
+    html: '<div><template shadowrootmode="open"><div data-private style="width: 40px; height: 40px; background: red"></div></template></div>',
+    inPicture: 'blank',
+  },
+  'a list with a marked choice': {html: '<select class="red"><option data-private>One</option><option selected>Two</option></select>', inPicture: 'blank'},
+  'a part of a drawing whose own styles show all': {
+    html: '<svg><style>rect { opacity: 1 !important; visibility: visible !important; }</style><rect data-private width="40" height="40" fill="red"/></svg>',
+    inPicture: 'blank',
+  },
+  'a marked drawing used again': {html: '<svg><use href="#private-drawing"/></svg>', inPicture: 'blank'},
+  'a drawing used again from a marked part': {html: '<svg><use href="#drawing-in-private-part"/></svg>', inPicture: 'blank'},
+};
+
+/** Each has a red square of 12px beside something private: in the picture it's where it is on the page. */
+const Neighbours: Record<string, string> = {
+  'under words': '<div data-private>Words</div><i class="block"></i>',
+  'under paragraphs': '<div data-private><p>Words</p><p>More words</p></div><i class="block"></i>',
+  'after words': 'And <b data-private>some words</b> then <i></i>',
+  'after words that go on to a second line': '<b data-private>Alongwordofitsown anotherlongwordofitsown</b> <i></i>',
+  'after lines of their own': '<span data-private>One<br>Two<br>Three</span> <i></i>',
+  'beside a canvas': '<canvas data-private></canvas> <i></i>',
+  'beside a linked picture': '<a data-private><canvas></canvas></a> <i></i>',
+  'beside a button': '<button data-private>Words</button> <i></i>',
+  'in a row that shares its room':
+    '<div style="display: flex"><div data-private style="flex: 1">Alongwordofitsown</div><i></i><div style="flex: 1">Word</div></div>',
+  'in a table': '<table><tr><td data-private>Words</td><td><i></i></td></tr></table>',
+  'under a cell of two columns': '<table><tr><td data-private colspan="2">Many words</td></tr><tr><td>A</td><td><i></i></td></tr></table>',
+  'under the label of details': '<details open><summary data-private>Words</summary><i class="block"></i></details>',
+  'under what a slot shows': '<div><template shadowrootmode="open"><slot data-private></slot></template>Words</div><i class="block"></i>',
+};
+
+const Page = `<!doctype html>
+<meta charset="utf-8">
+<style>
+  body { height: 200vh; margin: 0; background: white; font: 10px/15px sans-serif; }
+  .part { position: absolute; width: 40px; height: 40px; overflow: hidden; }
+  .part :is(.red, canvas, video, iframe, img, svg) { display: block; width: 40px; height: 40px; border: 0; appearance: none; }
+  .red { background: red; }
+  .red-before { display: contents; }
+  .red-before::before { content: ''; display: block; width: 40px; height: 40px; background: red; }
+  .words { background: red; font-size: 40px; line-height: 40px; }
+  .neighbour { position: absolute; width: 115px; }
+  .neighbour i { display: inline-block; width: 12px; height: 12px; background: red; }
+  .neighbour .block { display: block; }
+  .neighbour canvas { width: 30px; height: 30px; }
+  .definitions { position: absolute; width: 0; height: 0; }
+  dialog { box-sizing: border-box; width: 100%; max-width: none; height: 100%; max-height: none; background: blue; }
+</style>
+<script type="importmap">{"imports": {"modern-screenshot": "/modern-screenshot.js"}}</script>
+<svg class="definitions">
+  <g id="shared-drawing"><rect width="40" height="40" fill="red"/></g>
+  <g id="private-drawing" data-private><rect width="40" height="40" fill="red"/></g>
+</svg>
+<div data-private><svg class="definitions"><g id="drawing-in-private-part"><rect width="40" height="40" fill="red"/></g></svg></div>
+${Object.values(Parts).map(({html}, n) => `<div class="part" style="left: ${10 + (n % 10) * 50}px; top: ${10 + Math.floor(n / 10) * 50}px">${html}</div>`).join('\n')}
+${Object.values(Neighbours).map((html, n) => `<div class="neighbour" style="left: ${10 + (n % 6) * 125}px; top: ${170 + Math.floor(n / 6) * 85}px">${html}</div>`).join('\n')}
+<dialog>The report's own pop-up</dialog>
+<script type="module">
+  import {takePagePicture} from '/page-picture.js';
+  const look = async () => {
+    const picture = await takePagePicture(document.querySelector('dialog'));
+    if (!picture) return null;
+    const image = new Image();
+    image.src = picture;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0);
+    const scale = image.naturalWidth / innerWidth;
+    const colour = (x, y) => {
+      const [red, green, blue] = context.getImageData(x * scale, y * scale, 1, 1).data;
+      return red === 255 && green === 0 && blue === 0 ? 'red' : red === 255 && green === 255 && blue === 255 ? 'blank' : [red, green, blue].join();
+    };
+    return {
+      parts: [...document.querySelectorAll('.part')].map(part => {
+        const {left, top} = part.getBoundingClientRect();
+        return colour(left + 20, top + 20);
+      }),
+      neighbours: [...document.querySelectorAll('.neighbour i')].map(square => {
+        const {left, top, right, bottom} = square.getBoundingClientRect();
+        const round = [[left - 3, top + 6], [right + 2, top + 6], [left + 6, top - 3], [left + 6, bottom + 2]];
+        return colour(left + 6, top + 6) === 'red' && round.every(([x, y]) => colour(x, y) !== 'red') ? 'in its place' : 'moved';
+      }),
+    };
+  };
+  const lookWhile = async (element, change) => {
+    const looking = look();
+    change?.();
+    element.setAttribute('data-private', '');
+    const seen = await looking;
+    element.removeAttribute('data-private');
+    return seen;
+  };
+  const tell = result => fetch('/result', {method: 'POST', body: JSON.stringify(result)});
+  try {
+    for (const canvas of document.querySelectorAll('canvas')) {
+      canvas.getContext('2d').fillStyle = 'red';
+      canvas.getContext('2d').fillRect(0, 0, canvas.width, canvas.height);
+    }
+    if (document.readyState !== 'complete') await new Promise(done => addEventListener('load', done, {once: true}));
+    document.querySelector('dialog').showModal();
+    scrollTo(0, 5);
+    const before = document.documentElement.outerHTML;
+    const [picture, anotherAtOnce] = await Promise.all([look(), look()]);
+    const markedTooLate = await lookWhile(document.documentElement);
+    document.body.setAttribute('data-private', '');
+    const wholePageMarked = await look();
+    document.body.removeAttribute('data-private');
+    await tell({picture, anotherAtOnce, markedTooLate, wholePageMarked, pageAsItWas: document.documentElement.outerHTML === before});
+  } catch (error) {
+    await tell({error: String(error?.stack ?? error)});
+  }
+</script>`;
+
+function findProgram(programs: string[]): string | undefined {
+  const places = programs.flatMap(program => (program.startsWith('/') ? [program] : (process.env['PATH'] ?? '').split(delimiter).map(folder => join(folder, program))));
+  return places.find(place => {
+    try {
+      accessSync(place, constants.X_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
+/** What the page says of its own pictures, opened in the browser without a window. */
+async function askBrowser(program: string, options: (profile: string) => string[]): Promise<Record<string, unknown>> {
+  const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
+  const files: Record<string, () => string> = {
+    '/modern-screenshot.js': () => read('./node_modules/modern-screenshot/dist/index.mjs'),
+    ...Object.fromEntries(
+      ['page-picture', 'private-parts', 'feedback-report'].map(name => [
+        `/${name}.js`,
+        () => stripTypeScriptTypes(read(`./${name}.ts`)).replaceAll(/(from '\.\/[\w-]+)\.ts'/g, "$1.js'"),
+      ]),
+    ),
+  };
+  const profile = mkdtempSync(join(tmpdir(), 'web-parts-browser-'));
+  let answered: (answer: Record<string, unknown>) => void = () => {};
+  const server = createServer((request, response) => {
+    if (request.method === 'POST') {
+      let body = '';
+      request.on('data', chunk => (body += chunk)).on('end', () => answered(JSON.parse(body)));
+      response.end();
+      return;
+    }
+    const file = files[request.url ?? ''];
+    response.setHeader('content-type', file ? 'text/javascript' : 'text/html');
+    response.end(file ? file() : Page);
+  });
+  await new Promise<void>(listening => server.listen(0, '127.0.0.1', listening));
+  const browser = spawn(program, [...options(profile), `http://127.0.0.1:${(server.address() as AddressInfo).port}/`], {stdio: ['ignore', 'ignore', 'pipe']});
+  let complaints = '';
+  browser.stderr.on('data', chunk => (complaints = `${complaints}${chunk}`.slice(-2000)));
+  const closed = new Promise<void>(done => browser.once('close', () => done()));
+  // Sooner than the test's own limit, which would leave the browser running.
+  let limit: NodeJS.Timeout | undefined;
+  try {
+    return await new Promise((resolve, reject) => {
+      const giveUp = (what: string) => reject(new Error(`${what}\n${complaints}`));
+      answered = resolve;
+      limit = setTimeout(giveUp, 60_000, 'the page never answered');
+      browser.once('error', reject);
+      browser.once('exit', code => giveUp(`the browser closed before the page answered (${code})`));
+    });
+  } finally {
+    clearTimeout(limit);
+    browser.kill();
+    await closed;
+    server.closeAllConnections();
+    server.close();
+    rmSync(profile, {recursive: true, force: true, maxRetries: 20, retryDelay: 250});
+  }
+}
+
+for (const {name, programs, options} of Browsers) {
+  const program = findProgram(programs);
+  test.skipIf(!program && !process.env['CI'])(`${name} leaves what is private out of a report's picture, and the page as it was`, {timeout: 90_000}, async () => {
+    if (!program) throw new Error(`${name} isn't on this computer`);
+    const picture = {
+      parts: Object.values(Parts).map(({inPicture}) => inPicture),
+      neighbours: Object.keys(Neighbours).map(() => 'in its place'),
+    };
+    expect(await askBrowser(program, options)).toEqual({picture, anotherAtOnce: picture, markedTooLate: null, wholePageMarked: null, pageAsItWas: true});
+  });
+}
