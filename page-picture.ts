@@ -52,9 +52,7 @@ export async function takePagePicture(leaveOut: Element): Promise<string | null>
       // A <noscript>'s words came out as text in the copy, as if the page had said them.
       filter: part => part !== leaveOut && part.nodeName !== 'NOSCRIPT' && privateParts.mayCopy(part),
       onCloneEachNode: copy => privateParts.keepPlaces(copy),
-      onCloneNode: (copy): void => privateParts.removeUses(copy as Element, context.shadowRoots),
-      // A file of drawings can hold marked parts too, and a custom element's own code can add some to its copy at any time.
-      onCreateForeignObjectSvg: svg => svg.querySelectorAll('[data-private]').forEach(part => part.remove()),
+      onCreateForeignObjectSvg: (svg): void => privateParts.removeUnasked(svg, context.shadowRoots),
       timeout: 5000,
       fetchFn: async url => (onScreen.has(url) || url.startsWith('data:') ? false : EmptyPixel),
     });

@@ -62,10 +62,11 @@ export class PrivateParts {
   }
 
   /**
-   * What an SVG <use> shows is fetched from the page after the copy is made, without asking. It stays only when that was
-   * copied itself, whole, or isn't in the page at all but in a file of drawings.
+   * The last look, just before the picture is painted, since some parts come in without being asked about. What an SVG <use>
+   * shows is fetched from the page once the copy is made: it stays only when that was copied itself, whole. A file of
+   * drawings, or a custom element's own code, can bring in parts that are marked.
    */
-  removeUses(copy: Element, shadowRoots: ShadowRoot[]): void {
+  removeUnasked(copy: Element, shadowRoots: ShadowRoot[]): void {
     const roots = [document, ...shadowRoots];
     for (const use of copy.querySelectorAll('use')) {
       const id = (use.getAttribute('href') ?? use.getAttribute('xlink:href'))?.split('#')[1];
@@ -73,6 +74,7 @@ export class PrivateParts {
       for (const root of id ? roots : []) shown ??= root.querySelector(`svg #${id}`);
       if (shown && ![shown, ...shown.querySelectorAll('*')].every(part => this.copied.has(part))) use.remove();
     }
+    for (const part of copy.querySelectorAll(Marked)) part.remove();
   }
 }
 
