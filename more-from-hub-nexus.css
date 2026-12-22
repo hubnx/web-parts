@@ -2,16 +2,15 @@
    and the sentence below it, left-aligned. Rows are centred because a site always shows seven apps, so a grid would
    leave one row lopsided (4 + 3 on a desktop, 3 + 3 + 1 on a tablet); cards in a row share their height. The columns
    follow the section's own width, not the window's. Drawn on the app's --line, --radius, --surface, --ink and --muted.
-   A file of its own, which web-parts.css imports, so an app that draws its own link arrows can take these rules alone
-   (desk, 12-16). */
+   A file of its own, which web-parts.css imports, so an app that draws its own link arrows can take these rules alone. */
 .more-from-hub-nexus { container-type: inline-size; margin-top: 16px; }
 .more-from-hub-nexus ul { --columns: 1; --gap: 12px; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--gap); margin: 0; padding: 0; list-style: none; text-align: start; }
 .more-from-hub-nexus li { position: relative; display: grid; align-content: start; gap: 4px; flex: 0 0 calc((100% - (var(--columns) - 1) * var(--gap)) / var(--columns)); box-sizing: border-box; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); }
 /* The class twice outranks a site's own list spacing written with one class and any number of elements (0,2,1 beats
-   `li { … }` and music's `.document li + li`, 0,1,2, which put every card after a row's first 8 px lower; audio, 12-16). */
+   `li { … }` and `.document li + li`, 0,1,2, which put every card after a row's first 8 px lower). */
 .more-from-hub-nexus.more-from-hub-nexus li { margin: 0; }
-/* The whole card is the link, since it looks like a button (hubnx apps test, 12-17: the name alone was 25 px tall on a
-   phone). ::before, because web-parts.css draws a new tab's ↗ with the link's ::after. */
+/* The whole card is the link, since it looks like a button (the name alone was 25 px tall on a phone). ::before,
+   because web-parts.css draws a new tab's ↗ with the link's ::after. */
 .more-from-hub-nexus a { position: static; justify-self: start; }
 .more-from-hub-nexus a::before { content: ''; position: absolute; inset: 0; }
 .more-from-hub-nexus span { color: var(--muted); font-size: 0.95rem; text-wrap: pretty; }

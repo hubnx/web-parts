@@ -41,17 +41,17 @@ const ListClass = 'license-list';
 const NoticeFile = /^(licen[cs]es?|copying|notices?|third[-_ ]?party[-_ ]?(notices?|licen[cs]es?))([-._].*)?$/i;
 // Code, styles and data named like a notice are not one: web-parts' own `licenses.ts`, `licenses.test.ts` and
 // `licenses.css` matched NoticeFile once the package sat in node_modules from a github: pin, and the licenses page
-// printed them as license texts (meet found it, 2026-12-20; music.hubnx.com and video.hubnx.com showed them).
+// printed them as license texts (found 2026-12-20: music.hubnx.com and video.hubnx.com showed them).
 const CodeFile = /\.(([cm]?[jt]sx?)|css|scss|sass|less|json|map|wasm|node|py|rs|go|java|sh)$/i;
 const isNotice = (file: string, name: RegExp) => name.test(file) && !CodeFile.test(file);
 /** A folder of license texts (REUSE's `LICENSES/`). */
 const NoticeFolder = /^licen[cs]es$/i;
 // Notices for code compiled into a package's build, kept beside the build rather than at the top: OpenPencil's
-// WebAssembly (Skia, FreeType, HarfBuzz, ICU …) in `dist/` and `wasm/` (design, 2026-11-29; FreeType's licence
+// WebAssembly (Skia, FreeType, HarfBuzz, ICU …) in `dist/` and `wasm/` (found 2026-11-29; FreeType's licence
 // requires the credit). Only these are read one folder down: a `dist/LICENSE` is the top one again.
 const BuildNoticeFile = /^third[-_ ]?party[-_ ]?(notices?|licen[cs]es?)([-._].*)?$/i;
 // Another project's source copied whole into a package, one folder per project, with that project's own license file:
-// node-pty's `deps/winpty/LICENSE`, koffi's `vendor/node-addon-api/LICENSE.md` (agent found both, 2026-11-29). Each
+// node-pty's `deps/winpty/LICENSE`, koffi's `vendor/node-addon-api/LICENSE.md` (both found 2026-11-29). Each
 // is a package of its own that no package.json declares, so its notice is read two folders down.
 const VendoredFolder = /^(deps|vendor|third[-_]?party)$/i;
 

@@ -1,12 +1,11 @@
 import {escapeHtml} from './html.ts';
 
-/** Every live, public Hub Nexus app, in the order the sites list them. The one copy: each app's site imports it,
- * never keeps its own (Apps HQ, 2026-12-16, after the seventh hand-kept copy drifted: video's missed hubnx Meet and
- * worded three rows differently). A row's line is changed here by the app it describes, through Apps HQ for hubnx
- * Write, whose words are hubnx's; every site picks it up at its next build. */
+/** Every live, public Hub Nexus app, in the order the sites list them. The one copy: each app's site imports it
+ * and never keeps its own, since hand-kept copies drifted (one missed hubnx Meet and worded three rows differently).
+ * An app's line is changed here, and every site picks it up at its next build. */
 export type ListedSlug = 'write' | 'music' | 'video' | 'agent' | 'meet' | 'typing' | 'globe' | 'desk';
 /** An app not yet released shows the list on its own pages but isn't on it, since no site names an app before it
- * ships (hubnx-apps docs/brand.md; photo asked, 2026-12-20). It moves into ListedSlug, with its row, at its release. */
+ * ships. It moves into ListedSlug, with its row, at its release. */
 export type UnreleasedSlug = 'photo' | 'design' | 'pdf';
 export type AppSlug = ListedSlug | UnreleasedSlug;
 
