@@ -18,6 +18,8 @@ export interface Mark {
 /** The screen itself, up to 2,400px wide and 2.4 million pixels: text stays readable without a huge file. */
 const MaxWidth = 2400;
 const MaxPixels = 2_400_000;
+/** A video with nothing to play keeps the library waiting for good. After a minute, the report goes without a picture. */
+const MaxWait = 60_000;
 /** A transparent 1×1 GIF, in place of every picture off screen, which nobody would see. */
 const EmptyPixel = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
@@ -56,7 +58,7 @@ export async function takePagePicture(leaveOut: Element): Promise<string | null>
       fetchFn: async url => (onScreen.has(url) || url.startsWith('data:') ? false : EmptyPixel),
     });
     try {
-      const picture = await domToPng(context);
+      const picture = await Promise.race([domToPng(context), new Promise<null>(done => setTimeout(done, MaxWait, null))]);
       return privateParts.areInCopy() ? null : picture;
     } finally {
       // Else the library's own frame stays in the page when a picture fails.
