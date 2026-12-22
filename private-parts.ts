@@ -17,6 +17,7 @@ const PlaceStyles = [
  * it, and then its copy is ready (`keepPlaces`).
  */
 export class PrivateParts {
+  private readonly asked = new Set<Node>();
   /** The parts of the page that are in the copy. */
   readonly copied = new Set<Node>();
   /**
@@ -24,8 +25,9 @@ export class PrivateParts {
    * copied one.
    */
   private readonly children: (Node | null)[][] = [[]];
-  /** Each SVG <use> in the copy, and the name of the drawing it shows. */
-  private readonly uses = new Map<Element, string>();
+  /** Each SVG <use> in the copy, and the drawing it shows: the file it is in, if any, and its name. */
+  private readonly uses = new Map<Element, {file: string; id: string}>();
+  private timesAskedAgain = 0;
   private readonly documentWithoutCode = document.implementation.createHTMLDocument('');
 
   /** Whether something copied is private, as when it was marked only after its copy was made. */
@@ -34,6 +36,12 @@ export class PrivateParts {
   }
 
   mayCopy(part: Node): boolean {
+    if (this.asked.has(part)) {
+      // It was moved. Or the library goes in circles, where a form with a field called "nextSibling" can send it.
+      if (++this.timesAskedAgain > 10_000) throw new Error('Copying the page goes in circles');
+      return false;
+    }
+    this.asked.add(part);
     const siblings = this.children.at(-1)!;
     if (isPrivate(part) || bringsCode(part)) {
       siblings.push(...emptyBoxes(part));
@@ -52,27 +60,34 @@ export class PrivateParts {
     this.copied.add(part);
     if (part.nodeType === Node.TEXT_NODE) return;
     this.children.push([]);
-    if (CopiedOnPage.test(part.nodeName)) return;
+    // Of a video with nothing to play it copies the poster.
+    const {currentSrc, poster} = part as HTMLVideoElement;
+    if (part.nodeName === 'VIDEO' ? !currentSrc && poster : CopiedOnPage.test(part.nodeName)) return;
     const own = Reflect.getOwnPropertyDescriptor(part, 'cloneNode');
-    part.cloneNode = withChildren => {
+    const cloneNode = (withChildren?: boolean): Node => {
       if (own) Reflect.defineProperty(part, 'cloneNode', own);
       else Reflect.deleteProperty(part, 'cloneNode');
-      return this.copyWithoutCode(part, withChildren);
+      const copy = this.copyWithoutCode(part, withChildren);
+      if (part.nodeName === 'use') this.uses.set(copy as Element, drawingOf(part as Element));
+      return copy;
     };
+    Reflect.defineProperty(part, 'cloneNode', {configurable: true, value: cloneNode});
   }
 
   /**
    * The page's own code would fill a copy anew, with parts nobody was asked about. A custom element's doesn't run in a
-   * document that isn't shown, so copies are made there; handlers such as a picture's `onload` are left off.
+   * document that isn't shown, so copies are made there, but for a video's, which only plays in its own. Handlers such as
+   * a picture's `onload` are left off.
    */
   private copyWithoutCode(part: Node, withChildren?: boolean): Node {
-    const copy = this.documentWithoutCode.importNode(part, withChildren);
+    const plays = part.nodeName === 'VIDEO';
+    const copy = plays ? part.cloneNode() : this.documentWithoutCode.importNode(part, withChildren);
     if (isElement(copy)) {
       for (const element of [copy, ...copy.querySelectorAll('*')]) {
         for (const name of element.getAttributeNames()) if (name.startsWith('on')) element.removeAttribute(name);
       }
     }
-    return document.adoptNode(copy);
+    return plays ? copy : document.adoptNode(copy);
   }
 
   /** An element's copy, with its children in it: the empty boxes go in between them. */
@@ -89,9 +104,8 @@ export class PrivateParts {
    * put in here if it was copied itself, whole; if not, the <use> goes. Until `finish`, each <use> asks for a drawing that no
    * page has, so that the library only fetches the file of one that isn't on this page.
    */
-  keepDrawings(copy: Element, drawings: Element, shadowRoots: ShadowRoot[]): void {
-    for (const use of copy.querySelectorAll('use')) {
-      const [file, id] = (use.getAttribute('href') ?? use.getAttribute('xlink:href') ?? '').split('#');
+  keepDrawings(drawings: Element, shadowRoots: ShadowRoot[]): void {
+    for (const [use, {file, id}] of this.uses) {
       if (!id) continue;
       const named = `#${CSS.escape(id)}`;
       let drawing: Element | null = null;
@@ -104,13 +118,12 @@ export class PrivateParts {
         drawings.append(this.copyWithoutCode(drawing, true));
       }
       use.setAttribute('href', `${drawing ? '' : file}#none:not(*)`);
-      this.uses.set(use, id);
     }
   }
 
   /** Just before the picture is painted. What is marked in a file of drawings goes. */
   finish(picture: Element): void {
-    for (const [use, id] of this.uses) use.setAttribute('href', `#${id}`);
+    for (const [use, {id}] of this.uses) if (id) use.setAttribute('href', `#${id}`);
     for (const part of picture.querySelectorAll(Marked)) part.remove();
   }
 }
@@ -120,13 +133,26 @@ const Marked = '[data-private]';
 /** The library copies these in its own way, on the page, where code of their own would run. */
 const CopiedOnPage = /^(BODY|CANVAS|IFRAME|VIDEO)$/;
 
+/** What an SVG <use> shows. In a frame its file has the whole address: on the page, the same words can be another file's. */
+function drawingOf(use: Element): {file: string; id: string} {
+  const [file = '', id = ''] = (use.getAttribute('href') ?? use.getAttribute('xlink:href') ?? '').split('#');
+  if (!file || use.ownerDocument === document) return {file, id};
+  try {
+    return {file: new URL(file, use.baseURI).href, id};
+  } catch {
+    // No address at all.
+    return {file: '', id};
+  }
+}
+
 /**
  * Whether a copy would come with the page's own code after all: that of a custom element which the library copies on the
- * page, or which is from a registry of its own.
+ * page, or which is from a registry of its own; or a `cloneNode` that can't be replaced.
  */
 function bringsCode(part: Node): boolean {
+  if (Reflect.getOwnPropertyDescriptor(part, 'cloneNode')?.configurable === false) return true;
   const page = part.ownerDocument!;
-  const {customElementRegistry, namespaceURI, localName} = part as Element & {customElementRegistry?: CustomElementRegistry | null};
+  const {customElementRegistry, namespaceURI, localName} = part as Element & {customElementRegistry?: unknown};
   const hasItsOwn = customElementRegistry && customElementRegistry !== page.defaultView?.customElements;
   if (!hasItsOwn && !CopiedOnPage.test(part.nodeName)) return false;
   if (localName.includes('-') || Object.hasOwn(part, 'cloneNode')) return true;
@@ -227,7 +253,7 @@ const NoWords = '\u200b';
 function emptyBox(element: Element, styles: Record<string, string>): HTMLElement {
   const box = document.createElement(/^(TD|TH|SUMMARY)$/.test(element.nodeName) ? element.nodeName : 'div');
   for (const name of ['colspan', 'rowspan']) {
-    const cells = element.getAttribute(name);
+    const cells = Element.prototype.getAttribute.call(element, name);
     if (cells) box.setAttribute(name, cells);
   }
   setStyles(box, {...styles, visibility: 'hidden'});
@@ -238,11 +264,13 @@ function setStyles(box: HTMLElement, styles: Record<string, string>): void {
   for (const [name, value] of Object.entries(styles)) box.style.setProperty(name, value);
 }
 
-/** The margin above or below an element: its own, or that of a first or last child, which reaches through its edge. */
+/** The margin above or below an element: its own, and that of a first or last child, which reaches through its edge. */
 function marginBeyond(element: Element, side: 'top' | 'bottom'): number {
   const own = parseFloat(getComputedStyle(element).getPropertyValue(`margin-${side}`)) || 0;
   const child = side === 'top' ? element.firstElementChild : element.lastElementChild;
   if (!child?.getClientRects().length) return own;
-  const reachesThrough = child.getBoundingClientRect()[side] === element.getBoundingClientRect()[side];
-  return reachesThrough ? Math.max(own, marginBeyond(child, side)) : own;
+  if (child.getBoundingClientRect()[side] !== element.getBoundingClientRect()[side]) return own;
+  // Where margins meet, the largest counts, less the most negative.
+  const both = [own, marginBeyond(child, side)];
+  return Math.max(0, ...both) + Math.min(0, ...both);
 }

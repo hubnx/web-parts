@@ -37,9 +37,11 @@ export async function takePagePicture(leaveOut: Element): Promise<string | null>
     // The library inlines every picture in the page; a guide page's screenshots far below took seconds.
     const onScreen = new Map<HTMLImageElement, string>();
     for (const image of document.images) {
-      const box = image.getBoundingClientRect();
-      if (box.bottom > 0 && box.right > 0 && box.top < height && box.left < width) onScreen.set(image, image.currentSrc || image.src);
+      const {top, right, bottom, left} = image.getBoundingClientRect();
+      if (bottom > 0 && right > 0 && top < height && left < width) onScreen.set(image, image.currentSrc || image.src);
     }
+    // Not a private one: a frame's picture can have its address, in the same words.
+    const toFetch = new Set<string>();
     const context = await createContext(body, {
       width,
       height,
@@ -51,14 +53,13 @@ export async function takePagePicture(leaveOut: Element): Promise<string | null>
       // A <noscript>'s words came out as text in the copy, as if the page had said them.
       filter: part => part !== leaveOut && part.nodeName !== 'NOSCRIPT' && privateParts.mayCopy(part),
       onCloneEachNode: copy => privateParts.keepPlaces(copy),
-      onCloneNode: (copy): void => privateParts.keepDrawings(copy as Element, context.svgDefsElement!, context.shadowRoots),
+      onCloneNode: (): void => {
+        privateParts.keepDrawings(context.svgDefsElement!, context.shadowRoots);
+        for (const [image, address] of onScreen) if (privateParts.copied.has(image)) toFetch.add(address);
+      },
       onCreateForeignObjectSvg: svg => privateParts.finish(svg),
       timeout: 5000,
-      // By address, and in a frame the same words can be the address of another picture: a private one is never fetched.
-      fetchFn: async url => {
-        const isCopied = [...onScreen].some(([image, address]) => address === url && privateParts.copied.has(image));
-        return isCopied || url.startsWith('data:') ? false : EmptyPixel;
-      },
+      fetchFn: async url => (toFetch.has(url) || url.startsWith('data:') ? false : EmptyPixel),
     });
     try {
       // The library doesn't ask about <body> itself.

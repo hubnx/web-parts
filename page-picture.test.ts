@@ -30,6 +30,8 @@ const RedDrawing = (id: string) => `<g id="${id}" data-private=""><rect width="4
 const Drawings = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="red"/><defs>
   <g id="file-drawing"><rect width="40" height="40" fill="red"/></g>${RedDrawing('private-file-drawing')}</defs></svg>`;
 const Red = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="40" height="40"%3E%3Crect width="40" height="40" fill="red"/%3E%3C/svg%3E';
+/** One frame of 16px. */
+const RedVideo = 'data:video/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAHFEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggETTbuMU6uEHFO7a1OsggGv7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiEBZAAAAAAAAFlSua8iuAQAAAAAAAD/XgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhAX14QDgkLCBELqBEJqBAlWwhFW5gQESVMNn0HNzzWPAi2PFiAAAAAAAAAABZ8iYRaOHRU5DT0RFUkSHi0xhdmMgbGlidnB4Z8ihRaOIRFVSQVRJT05Eh5MwMDowMDowMC4xMDAwMDAwMDAAH0O2dcLngQCjvYEAAIDwAgCdASoQABAAAEcIhYWIhYSIAgICdaoD+AP6Ag1NGAD+/W7z/+OZNzDE/45t//FhPA4oyP/xUQAcU7trkbuPs4EAt4r3gQHxggFo8IED';
 const Blank = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E';
 
 /** Each part is a red square of 40px on a white page: in the picture it's still there, or its place is blank. */
@@ -38,6 +40,7 @@ const Parts: Record<string, {html: string; inPicture: 'red' | 'blank'}> = {
   'a canvas without a mark': {html: '<canvas></canvas>', inPicture: 'red'},
   'a frame without a mark': {html: `<iframe srcdoc="${RedPage}"></iframe>`, inPicture: 'red'},
   'a picture without a mark': {html: '<img src="/drawings.svg">', inPicture: 'red'},
+  'a video without a mark': {html: `<video muted src="${RedVideo}" onloadeddata="window.timesLoaded = (window.timesLoaded ?? 0) + 1"></video>`, inPicture: 'red'},
   'a drawing used without a mark': {html: '<svg><use href="#shared-drawing"/></svg>', inPicture: 'red'},
   'a drawing with a number for a name': {html: '<svg><use href="#123"/></svg>', inPicture: 'red'},
   'a drawing in a file of drawings': {html: '<svg><use href="/drawings.svg#file-drawing"/></svg>', inPicture: 'red'},
@@ -48,6 +51,10 @@ const Parts: Record<string, {html: string; inPicture: 'red' | 'blank'}> = {
   },
   'a form with fields called matches and closest': {
     html: '<form class="red"> <input name="matches" hidden> <input name="closest" hidden></form>',
+    inPicture: 'red',
+  },
+  'a form with a field called firstChild before it': {
+    html: '<input name="firstChild" form="family" hidden><form id="family" class="red"></form>',
     inPicture: 'red',
   },
   'a box': {html: '<div data-private class="red"></div>', inPicture: 'blank'},
@@ -94,6 +101,10 @@ const Parts: Record<string, {html: string; inPicture: 'red' | 'blank'}> = {
       <img data-private src="/private.svg">`,
     inPicture: 'blank',
   },
+  'a drawing in a frame, whose file is in the same words as a private one': {
+    html: `<iframe srcdoc="<base href='/elsewhere/'><body style='margin: 0'><svg style='display: block; width: 40px; height: 40px'><use href='private.svg#plot'/></svg>"></iframe>`,
+    inPicture: 'blank',
+  },
   'what a custom element makes again in its copy': {html: '<name-card name="Zoe"></name-card>', inPicture: 'blank'},
   'what an element from a registry of its own makes again in its copy': {html: '<div class="registry"></div>', inPicture: 'blank'},
   'what a picture adds once it has loaded': {
@@ -114,6 +125,7 @@ const Neighbours: Record<string, string> = {
   "after a line break that isn't shown": '<span data-private>One<br hidden>Two</span> <i></i>',
   'after preformatted words with an empty line': '<pre><span data-private>One\n\nThree</span> <i></i></pre>',
   'under preformatted words with empty lines round them': '<pre><span data-private>\nTwo\n\n</span><i></i></pre>',
+  'under a box that is moved up': '<br><div data-private style="margin-top: -10px"><canvas style="display: block"></canvas></div><i class="block"></i>',
   'beside a canvas': '<canvas data-private></canvas> <i></i>',
   'beside a linked picture': '<a data-private><canvas></canvas></a> <i></i>',
   'beside a button': '<button data-private>Words</button> <i></i>',
@@ -208,7 +220,8 @@ ${Object.entries(Neighbours).map(([name, html], n) => `<div class="neighbour" ti
     const scale = image.naturalWidth / innerWidth;
     const colour = (x, y) => {
       const [red, green, blue] = context.getImageData(x * scale, y * scale, 1, 1).data;
-      return red === 255 && green === 0 && blue === 0 ? 'red' : red === 255 && green === 255 && blue === 255 ? 'blank' : [red, green, blue].join();
+      // A video's red isn't quite the page's.
+      return red > 240 && green < 40 && blue < 5 ? 'red' : red === 255 && green === 255 && blue === 255 ? 'blank' : [red, green, blue].join();
     };
     const parts = [...document.querySelectorAll('.part')].map(part => {
       const {left, top} = part.getBoundingClientRect();
@@ -264,7 +277,7 @@ ${Object.entries(Neighbours).map(([name, html], n) => `<div class="neighbour" ti
     const bodyWithCode = await look();
     Object.setPrototypeOf(document.body, HTMLBodyElement.prototype);
     document.querySelector('.late').innerHTML = '';
-    const pageAsItWas = document.documentElement.outerHTML === before
+    const pageAsItWas = document.documentElement.outerHTML === before && window.timesLoaded === 1
       && Object.hasOwn(document.querySelector('name-card'), 'cloneNode')
       && [...document.querySelectorAll('*')].every(part => part.cloneNode === Node.prototype.cloneNode);
     await tell({picture, anotherAtOnce, markedTooLate, movedTooLate, wholePageMarked, bodyWithCode, pageAsItWas});
@@ -290,7 +303,8 @@ async function askBrowser(program: string, options: (profile: string) => string[
   const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
   const files: Record<string, () => string> = {
     '/drawings.svg': () => Drawings,
-    '/private.svg': () => Drawings,
+    '/private.svg': () => Drawings.replaceAll('file-drawing', 'plot'),
+    '/elsewhere/private.svg': () => '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
     '/modern-screenshot.js': () => read('./node_modules/modern-screenshot/dist/index.mjs'),
     ...Object.fromEntries(
       ['page-picture', 'private-parts', 'feedback-report'].map(name => [

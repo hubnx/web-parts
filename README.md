@@ -204,7 +204,8 @@ A custom element is copied as it looks, and its code isn't run again. One that c
 frame that is a custom element too (`is="…"`), and an element from a registry of its own. A page whose `<body>` is a
 custom element gets no picture.
 
-A page with a `<video>` that has nothing to play yet gets no picture: the library waits for it, and the words go alone.
+A page with a `<video>` that isn't marked and has nothing to play yet gets no picture: the library waits for it, and the
+words go alone.
 
 A report carries the page's address. An app whose address can say something private, such as where a map is looking,
 passes `address: () => string` with its key and name, and the report carries that instead.
