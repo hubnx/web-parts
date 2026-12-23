@@ -11,6 +11,7 @@
     "directory": "phone"
   },
   "exports": {
+    ".": "./phone.ts",
     "./settings": "./settings.ts"
   },
   "dependencies": {
