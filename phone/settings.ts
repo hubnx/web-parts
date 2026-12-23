@@ -1,10 +1,17 @@
 // What an app tells the shell. One file in the app's repository, `phone.config.ts`, gives a `PhoneApp`; everything else
 // about its iPhone and Android projects is worked out from it, fresh, at each build.
 
+import {normalize} from 'node:path';
+
 /** The permissions the shell can ask for, each with its reason: the words the phone shows beside its question. */
 export type Reasons = {
   /** Where the person is, while the app is open. */
   location?: string;
+  /** Adding to their photos, on an iPhone: its share sheet, or a picture held down, offers it. */
+  photos?: string;
+  /** The camera, and for films the microphone, on an iPhone: a file chooser that takes pictures or films offers to make one. */
+  camera?: string;
+  microphone?: string;
 };
 
 export type PhoneApp = {
@@ -50,15 +57,15 @@ export function problemsIn(app: PhoneApp): string[] {
   need(/^[\p{L}\p{N}]([\p{L}\p{N} .'-]*[\p{L}\p{N}])?$/u.test(app.name), `name: letters, numbers and spaces, not "${app.name}"`);
   need(/^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}$/.test(app.version), `version: three numbers such as 1.0.0, not "${app.version}"`);
   need(app.web.command.trim() !== '', 'web.command: the command that makes the web files');
-  need(/^(?!\/|local\/phone)(?!.*\.\.)[\w./-]+$/.test(app.web.folder), `web.folder: a folder inside the app's own and not in local/phone, which each build makes anew, not "${app.web.folder}"`);
+  need(/^(?!\/|\.\.?(\/|$)|local\/?$|local\/phone(\/|$))[\w./-]+$/.test(normalize(app.web.folder)), `web.folder: a folder inside the app's own and not in local/phone, which each build makes anew, not "${app.web.folder}"`);
   for (const [theme, colour] of Object.entries(app.background)) {
     need(/^#[0-9a-f]{6}$/i.test(colour), `background.${theme}: a colour such as #ffffff, not "${colour}"`);
   }
-  need(/^\d{2}\.\d$/.test(app.oldest.ios) && Number(app.oldest.ios) >= 15, `oldest.ios: 15.0 or later, not "${app.oldest.ios}"`);
+  need(/^\d{2}\.\d$/.test(app.oldest.ios) && Number(app.oldest.ios) >= 16, `oldest.ios: 16.0 or later, not "${app.oldest.ios}"`);
   need(Number.isInteger(app.oldest.android) && app.oldest.android >= 26, `oldest.android: an API level of 26 (Android 8) or later, not ${app.oldest.android}`);
   need(!app.signsIn || Number(app.oldest.ios) >= 17.4, `oldest.ios: 17.4 or later to sign in, not "${app.oldest.ios}"`);
   for (const [what, reason] of Object.entries(app.reasons)) {
-    need(/^[A-Z][^]{19,}\.$/.test(reason), `reasons.${what}: a whole sentence a person can decide on, not "${reason}"`);
+    need(/^\p{L}[^]{19,}\.$/u.test(reason), `reasons.${what}: a whole sentence a person can decide on, not "${reason}"`);
   }
   return problems;
 }

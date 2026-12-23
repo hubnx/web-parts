@@ -58,7 +58,8 @@ export default app;
   with transparency, so turn them to JPEG first: `sips -s format jpeg <picture>.png --out <picture>.jpg`.
 - **An app's own steps**: a `phone.check.js` beside the settings has `check` do the app's main job too, with a light and a dark
   picture after each step. A step that throws is a fault. The permissions are given, and the simulated phone stands in Seattle.
-  Each step counts as a press, so the phone's own share sheet opens for it too; nothing can close that sheet, so it comes last.
+  Each step counts as a press, so the phone's own share sheet opens for it too. Nothing can close that sheet, so it comes last,
+  in a step that doesn't wait for `share` or `save` to answer.
 
   ```js
   window.phoneSteps = {
@@ -78,12 +79,13 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
 [data-phone] .header { padding-top: var(--edge-top, 0px); } /* and --edge-right, --edge-bottom, --edge-left */
 ```
 
-`import {phone, phoneFetch, share, signIn} from '@hubnx/phone'`:
+`import {phone, phoneFetch, save, share, signIn} from '@hubnx/phone'`:
 
 | | In the app | In a browser |
 |---|---|---|
 | `phone` | `'ios'` or `'android'` | `null` |
-| `share({title, text, url})` | The phone's share sheet | The browser's own; `false` where there is none, for a Copy button to take over |
+| `share({title, text, url, files})` | The phone's share sheet | The browser's own; `false` where there is none for these, for a Copy or a Save button to take over |
+| `save(file)` | Android: a picture, film or sound goes to its library, anything else where the person says. iPhone: the share sheet, with Photos and Files in it. `false` when they closed it | A download |
 | `phoneFetch(address, options)` | On an iPhone, sent by the phone itself: `/api/me` to the app's own site, with its cookies; to any other site without | `fetch` |
 | `signIn(start, end)` | On an iPhone, in the phone's own browser over the app (below); `false` when they closed it. None on Android yet | The page goes to `start` |
 | `navigator.geolocation` | Asks the person in the app's own words, once `reasons.location` is there | The browser's own |
@@ -92,7 +94,8 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
   `color-scheme`, as its fields and scroll bars need anyway: `light dark` on `<html>` when it follows the phone, `dark` or `light`
   alone while a button of the app's own chose. So keep that look's colour behind the clock.
 - **An iPhone's page is at `capacitor://localhost`**, so a server that answers only its own site's pages refuses it: ask with
-  `phoneFetch`. Android's pages keep the site's address.
+  `phoneFetch`. Android's pages keep the site's address, which has a price: `/api/me` there is asked of the app's own files, never
+  of the site, so an app that needs its own server has no Android version yet.
 - **Signing in on an iPhone** goes the site's own way: `signIn('/api/sign-in?back=/me/', '/api/signed-in')`. The phone asks the site
   for `start`, opens the page it redirects to in its own browser, waits for that to come to `end`, asks the site for the whole of
   that address, and opens the page it redirects to in the app. So the site needs nothing new but its name for the app
@@ -100,7 +103,12 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
   phone: a page learns who is signed in by asking, `phoneFetch('/api/me')`, and `document.cookie` is always empty.
 - **The pages' requests name the app** after the browser's own name (`com.hubnx.example/1.0.0`), as free map and search services
   ask of one: an iPhone app's page has no address to send them.
-- **A picture held down offers nothing in an iPhone app.** To put one among somebody's photos would end an app that never said why.
+- **Call `share` straight from a press.** A browser's sheet opens only for a few seconds after one, and so does an iPhone app's for
+  words and links. In the app a file may take as long as it needs, for `share` and `save` alike.
+- **An iPhone ends an app that touches somebody's photos, camera or microphone and never said why.** `reasons.photos` lets the
+  share sheet, or a picture held down, put one among their photos; without it the shell leaves both offers out. A file chooser that
+  takes pictures offers to make one, which nothing here can leave out: such an app needs `reasons.camera`, and for films
+  `reasons.microphone` too.
 - **Ask for a permission at a press, never as the page opens**: a person can decide then, and on an iPhone the phone's own part
   takes `navigator.geolocation` over a moment after the page's first script.
 - **No service worker in the app** (`if (!phone)`): its files are already there, and Android's would answer every folder with the

@@ -63,6 +63,9 @@ describe('the Android project', () => {
     expect(manifest).toContain('android:name=".PageActivity"');
     expect(manifest).toContain('<data android:scheme="https" android:host="example.hubnx.com" />');
     expect(manifest).toContain('ACCESS_FINE_LOCATION');
+    // What a shared file is read through (SharingPlugin.java), as the template has it.
+    expect(manifest).toContain('android:authorities="${applicationId}.fileprovider"');
+    expect(read('app/src/main/res/xml/file_paths.xml')).toMatch(/<cache-path [^>]*path="\."/);
     expect(JSON.parse(read('app/src/main/assets/capacitor.config.json'))).toMatchObject({appId: 'com.hubnx.example', appendUserAgent: 'com.hubnx.example/2.3.4', server: {hostname: 'example.hubnx.com'}, plugins: {SystemBars: {insetsHandling: 'css'}, CapacitorCookies: {disabled: true}, CapacitorHttp: {disabled: true}}});
     expect(read('app/src/main/assets/capacitor.plugins.json')).toContain('com.hubnx.phone.SharingPlugin');
     expect(read('app/src/main/java/com/hubnx/phone/PageActivity.java')).toContain('class PageActivity');

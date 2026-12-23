@@ -1,6 +1,6 @@
 // The files of an iPhone project, from Capacitor's template and an app's settings. Text in, text out.
 
-import {appId, siteHost, type PhoneApp} from '../settings.ts';
+import {appId, siteHost, type PhoneApp, type Reasons} from '../settings.ts';
 import {change, xmlText} from './edit.ts';
 
 /** Capacitor's settings for the app on an iPhone or iPad. */
@@ -31,12 +31,20 @@ const PhoneStaysUpright = `	<key>UISupportedInterfaceOrientations</key>
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>`;
 
+/** What Apple calls each permission's reason. */
+const ReasonKeys = {
+  location: 'NSLocationWhenInUseUsageDescription',
+  photos: 'NSPhotoLibraryAddUsageDescription',
+  camera: 'NSCameraUsageDescription',
+  microphone: 'NSMicrophoneUsageDescription',
+} as const satisfies Record<keyof Reasons, string>;
+
 export function applePlist(template: string, app: PhoneApp): string {
   const file = 'Info.plist';
   const added: Record<string, string> = {
     // Only the system's own encryption, which Apple asks no papers for.
     ITSAppUsesNonExemptEncryption: '<false/>',
-    ...(app.reasons.location && {NSLocationWhenInUseUsageDescription: `<string>${xmlText(app.reasons.location)}</string>`}),
+    ...Object.fromEntries(Object.entries(app.reasons).map(([what, reason]) => [ReasonKeys[what as keyof Reasons], `<string>${xmlText(reason)}</string>`])),
   };
   let plist = change(file, template, '<string>armv7</string>', '<string>arm64</string>');
   if (!app.turns) plist = change(file, plist, PhoneTurns, PhoneStaysUpright);

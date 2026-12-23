@@ -81,8 +81,9 @@ final class PositionPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelega
         ])
     }
 
-    /// The phone goes on trying by itself, unless the person has taken the permission back.
+    /// The phone goes on trying by itself, unless the person has taken the permission back. Not to know it yet is no failure.
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        notifyListeners("lost", data: ["denied": (error as? CLError)?.code == .denied])
+        let why = (error as? CLError)?.code
+        if why != .locationUnknown { notifyListeners("lost", data: ["denied": why == .denied]) }
     }
 }

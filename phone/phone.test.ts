@@ -6,7 +6,9 @@ const asked = vi.hoisted(() => [] as [string, unknown][]);
 /** What the phone answers; nothing at all, when its side says only that it is done. */
 let answer: object | undefined | Promise<object> = {};
 vi.mock('@capacitor/core', () => ({
-  Capacitor: {isPluginAvailable: (name: string) => name === 'Position'},
+  Capacitor: {
+    isPluginAvailable: (name: string) => name === 'Position',
+  },
   registerPlugin: (name: string) => new Proxy({}, {get: (_, method) => async (options: unknown) => (asked.push([`${name}.${String(method)}`, options]), answer)}),
 }));
 
@@ -23,6 +25,9 @@ async function onPage(mark: string | undefined, navigator: object = {}) {
 
 beforeEach(() => void asked.splice(0));
 afterEach(() => vi.unstubAllGlobals());
+
+/** What the page asked of the phone's side of sharing, in order. */
+const ofSharing = () => asked.filter(([name]) => name.startsWith('Sharing.'));
 
 const what = {title: 'A place', text: '10T ET 50112 72731', url: 'https://globe.hubnx.com/#pin=1,2'};
 
@@ -49,7 +54,40 @@ describe('sharing', () => {
     const {phone, share} = await onPage('android');
     expect(phone).toBe('android');
     expect(await share(what)).toBe(true);
-    expect(asked).toContainEqual(['Sharing.share', what]);
+    expect(ofSharing()).toEqual([['Sharing.share', {...what, ids: [], type: 'text/plain'}]]);
+  });
+
+  it.each(['android', 'ios'])('hands the phone each file in pieces, and says what kind they are (%s)', async mark => {
+    const {share} = await onPage(mark, {share: vi.fn()});
+    answer = {id: 'one'};
+    const long = new File([new Uint8Array(786_433).fill(7)], 'long.png', {type: 'image/png'});
+    await share({files: [long]});
+    expect(ofSharing()).toEqual([
+      ['Sharing.begin', {name: 'long.png'}],
+      ['Sharing.add', {id: 'one', bytes: 'BwcH'.repeat(262_144)}],
+      ['Sharing.add', {id: 'one', bytes: 'Bw=='}],
+      ['Sharing.share', {ids: ['one'], type: 'image/png'}],
+    ]);
+    asked.splice(0);
+    await share({text: 'Two', files: [new File([], ''), new File(['a'], 'a.txt', {type: 'text/plain'})]});
+    expect(ofSharing()).toEqual([
+      ['Sharing.begin', {name: 'file'}],
+      ['Sharing.add', {id: 'one', bytes: ''}],
+      ['Sharing.begin', {name: 'a.txt'}],
+      ['Sharing.add', {id: 'one', bytes: 'YQ=='}],
+      ['Sharing.share', {text: 'Two', ids: ['one', 'one'], type: '*/*'}],
+    ]);
+  });
+
+  it('gives the phone a name it can use, and the kind without what a recorder adds to it', async () => {
+    const {save} = await onPage('ios');
+    answer = {id: 'one', saved: true};
+    const names = {'/': 'file', '.': 'file', '..': 'file', 'a/..': 'file', 'photos/a.mp4': 'a.mp4', 'C:\\photos\\a.mp4': 'a.mp4', '...': '...', '.a': '.a'};
+    for (const [name, its] of Object.entries(names)) {
+      asked.splice(0);
+      await save(new File(['a'], name, {type: 'video/mp4 ;codecs=avc1'}));
+      expect(ofSharing().filter(([what]) => what !== 'Sharing.add')).toEqual([['Sharing.begin', {name: its}], ['Sharing.save', {id: 'one', type: 'video/mp4'}]]);
+    }
   });
 
   it('never sends an address that opens only in the app', async () => {
@@ -60,6 +98,28 @@ describe('sharing', () => {
 
   it('takes the site’s address however it is written', async () => {
     expect(await (await onPage(undefined)).share({url: 'HTTPS://globe.hubnx.com/'})).toBe(false);
+  });
+});
+
+describe('saving a file', () => {
+  const file = new File(['a'], 'a.pdf', {type: 'application/pdf'});
+
+  it('downloads it in a browser', async () => {
+    const {save} = await onPage(undefined);
+    const link = {href: '', download: '', click: vi.fn()};
+    Object.assign(document, {createElement: () => link});
+    expect(await save(file)).toBe(true);
+    expect(link).toMatchObject({download: 'a.pdf', href: expect.stringMatching(/^blob:/)});
+    expect(link.click).toHaveBeenCalledOnce();
+  });
+
+  it.each(['android', 'ios'])('gives it to the phone, which says whether it was saved (%s)', async mark => {
+    const {save} = await onPage(mark);
+    for (const saved of [true, false]) {
+      answer = {id: 'one', saved};
+      expect(await save(file)).toBe(saved);
+    }
+    expect(ofSharing()[2]).toEqual(['Sharing.save', {id: 'one', type: 'application/pdf'}]);
   });
 });
 

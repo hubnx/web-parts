@@ -2,15 +2,46 @@
 
 import {Capacitor, registerPlugin} from '@capacitor/core';
 import type {Shared} from './phone.ts';
-import {positionBy, type PhonePosition} from './position.ts';
+import {nowAndOnReturn, positionBy, type PhonePosition} from './position.ts';
 
 // Only an app that gives its reason has the iPhone's part. On Android the page's own already asks as the app.
 if (Capacitor.isPluginAvailable('Position')) {
   Object.defineProperty(navigator, 'geolocation', {value: positionBy(registerPlugin<PhonePosition>('Position')), configurable: true});
 }
 
-const Sharing = registerPlugin<{share(what: Shared): Promise<void>}>('Sharing');
-export const share = (what: Shared): Promise<void> => Sharing.share(what);
+/** The phone's side, android/SharingPlugin.java and apple/Sharing.swift. */
+const Sharing = registerPlugin<{
+  begin(file: {name: string}): Promise<{id: string}>;
+  add(piece: {id: string; bytes: string}): Promise<void>;
+  share(what: Omit<Shared, 'files'> & {ids: string[]; type: string}): Promise<void>;
+  save(file: {id: string; type: string}): Promise<{saved: boolean}>;
+}>('Sharing');
+
+/** How many bytes go at once: a megabyte, once they are text. */
+const PieceSize = 3 * 2 ** 18;
+
+/** A file's name as a phone can use it: the last part of a whole path, and never the name of a folder. */
+const nameOf = ({name}: File) => name.split(/[/\\]/).pop()!.replace(/^\.{1,2}$/, '') || 'file';
+
+/** Hands the phone a file, a piece of text at a time, since its bridge carries nothing else, and returns its number there. */
+async function hand(file: File): Promise<string> {
+  const {id} = await Sharing.begin({name: nameOf(file)});
+  for (let at = 0; at === 0 || at < file.size; at += PieceSize) {
+    await Sharing.add({id, bytes: toBase64(new Uint8Array(await file.slice(at, at + PieceSize).arrayBuffer()))});
+  }
+  return id;
+}
+/** Its kind alone: a recorder adds what it wrote it with (`video/mp4;codecs=avc1`), which no phone's library knows. */
+const typeOf = ({type}: File) => type.replace(/;.*/, '').trim() || 'application/octet-stream';
+
+export async function share({files = [], ...words}: Shared): Promise<void> {
+  const types = [...new Set(files.map(typeOf))];
+  const ids: string[] = [];
+  for (const file of files) ids.push(await hand(file));
+  await Sharing.share({...words, ids, type: types.length > 1 ? '*/*' : (types[0] ?? 'text/plain')});
+}
+
+export const save = async (file: File): Promise<boolean> => (await Sharing.save({id: await hand(file), type: typeOf(file)})).saved;
 
 /** The iPhone's side, apple/SignIn.swift. It answers nothing when the person closed the browser. */
 const SignIn = registerPlugin<{open(way: {start: string; end: string}): Promise<{page: string} | undefined>}>('SignIn');
@@ -34,7 +65,12 @@ interface PhoneRequest {
 }
 const Sender = registerPlugin<PhoneRequest>('Request');
 
-const toBase64 = (bytes: Uint8Array) => btoa(bytes.reduce((words, byte) => words + String.fromCharCode(byte), ''));
+function toBase64(bytes: Uint8Array): string {
+  let letters = '';
+  // As many at once as every web view takes for one call: letter by letter a film takes minutes.
+  for (let at = 0; at < bytes.length; at += 2 ** 15) letters += String.fromCharCode(...bytes.subarray(at, at + 2 ** 15));
+  return btoa(letters);
+}
 const fromBase64 = (words: string) => Uint8Array.from(atob(words), letter => letter.charCodeAt(0));
 
 /** `fetch`, sent by the phone. The web's own `Request` reads what the page asks, so it means here what it means there. */

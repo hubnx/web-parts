@@ -1,5 +1,6 @@
 // Makes a real project from the installed Capacitor's own template, so a new version whose files moved fails here first.
 
+import {execFileSync} from 'node:child_process';
 import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -21,7 +22,7 @@ const app: PhoneApp = {
   background: {light: '#ffffff', dark: '#101418'},
   oldest: {ios: '18.0', android: 26},
   turns: true,
-  reasons: {location: 'Example shows where you & your friends stand.'},
+  reasons: {location: 'Example shows where you & your friends stand.', photos: 'Example adds the pictures you save.', camera: 'Example takes the pictures you add.', microphone: 'Example hears the films you add.'},
   signsIn: true,
 };
 
@@ -54,7 +55,12 @@ describe('the iPhone project', () => {
 
     const plist = read('App/Info.plist');
     expect(plist).toContain('<string>Example shows where you &amp; your friends stand.</string>');
+    expect(plist).toMatch(/<key>NSPhotoLibraryAddUsageDescription<\/key>\s*<string>Example adds the pictures you save\.<\/string>/);
+    expect(plist).toMatch(/<key>NSCameraUsageDescription<\/key>\s*<string>Example takes/);
+    expect(plist).toMatch(/<key>NSMicrophoneUsageDescription<\/key>\s*<string>Example hears/);
+    expect(read('App/public/phone-edges.css')).not.toContain('img');
     expect(plist).toMatch(/<key>ITSAppUsesNonExemptEncryption<\/key>\s*<false\/>/);
+    if (process.platform === 'darwin') execFileSync('plutil', ['-lint', '-s', '-'], {input: plist});
     expect(plist).toMatch(/<key>CFBundleDisplayName<\/key>\s*<string>Example<\/string>/);
 
     expect(read('App/SceneDelegate.swift')).toContain('PageViewController()');
@@ -65,16 +71,16 @@ describe('the iPhone project', () => {
     expect(project.split('\n').filter(line => line.includes('Position.swift'))).toHaveLength(4);
     expect(read('App/Position.swift')).toContain('class PositionPlugin');
     for (const file of ['Request.swift', 'SignIn.swift']) expect(project.split('\n').filter(line => line.includes(file))).toHaveLength(4);
-    expect(JSON.parse(read('App/capacitor.config.json'))).toMatchObject({appId: 'com.hubnx.example', appendUserAgent: 'com.hubnx.example/2.3.4', packageClassList: ['RequestPlugin', 'PositionPlugin', 'SignInPlugin'], plugins: {CapacitorCookies: {disabled: true}, CapacitorHttp: {disabled: true}}});
+    expect(JSON.parse(read('App/capacitor.config.json'))).toMatchObject({appId: 'com.hubnx.example', appendUserAgent: 'com.hubnx.example/2.3.4', packageClassList: ['RequestPlugin', 'SharingPlugin', 'PositionPlugin', 'SignInPlugin'], plugins: {CapacitorCookies: {disabled: true}, CapacitorHttp: {disabled: true}}});
   });
 
   it('asks for nothing an app gives no reason for, and has none of its code', () => {
     const read = made({...app, reasons: {}, signsIn: false}, 'plain');
-    expect(read('App/Info.plist')).not.toContain('UsageDescription');
+    expect(read('App/Info.plist')).not.toMatch(/UsageDescription/);
     expect(read('App/public/phone-edges.css')).toMatch(/--edge-top.*img \{ -webkit-touch-callout: none; \}/s);
     expect(read('App.xcodeproj/project.pbxproj')).not.toMatch(/Position|SignIn/);
-    expect(read('App/App.entitlements')).not.toContain('webcredentials');
-    expect(JSON.parse(read('App/capacitor.config.json'))).toMatchObject({packageClassList: ['RequestPlugin']});
+    expect(read('App/App.entitlements')).not.toMatch(/webcredentials/);
+    expect(JSON.parse(read('App/capacitor.config.json'))).toMatchObject({packageClassList: ['RequestPlugin', 'SharingPlugin']});
   });
 
   it('stays upright on a phone that shouldn’t turn, and still turns on an iPad', () => {

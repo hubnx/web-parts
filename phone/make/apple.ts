@@ -8,8 +8,8 @@ import {startProject, type Making} from './capacitor.ts';
 import {EdgesFile} from './pages.ts';
 import {answerOf, runLogged} from './run-tool.ts';
 
-/** Our own Swift parts: one in every app, and one for each permission an app gives a reason for. Apple refuses the code of one without. */
-const Always = ['Request'];
+/** Our own Swift parts: two in every app, and one for each permission an app gives a reason for. Apple refuses the code of one without. */
+const Always = ['Request', 'Sharing'];
 const PartFor = {location: 'Position'} as const;
 
 /** Xcode's folder: the one this Mac uses, unless that is only the command line tools, which build no iPhone app. */
@@ -41,7 +41,7 @@ export function makeAppleProject(making: Making): string {
     cpSync(ours, inApp(theirs));
   }
   // Held down, a picture offers to go among the person's photos, and the phone ends an app that never said why.
-  appendFileSync(inApp(`public/${EdgesFile}`), 'img { -webkit-touch-callout: none; }\n');
+  if (!app.reasons.photos) appendFileSync(inApp(`public/${EdgesFile}`), 'img { -webkit-touch-callout: none; }\n');
   mkdirSync(inApp('Assets.xcassets/Background.colorset'));
   writeFileSync(inApp('Assets.xcassets/Background.colorset/Contents.json'), appleColour(app.background));
   return project;

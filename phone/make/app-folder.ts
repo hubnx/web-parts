@@ -71,6 +71,6 @@ export function packagesFolder(): string {
   for (let folder = shellFile('.'); ; folder = dirname(folder)) {
     const packages = join(folder, 'node_modules');
     if (existsSync(join(packages, '@capacitor', 'cli'))) return packages;
-    if (folder === dirname(folder)) throw new Error("Capacitor isn't installed beside @hubnx/phone: run pnpm install.");
+    if (folder === dirname(folder)) throw new Error("Capacitor isn't installed beside @hubnx/phone: run pnpm install with Node 24, since pnpm leaves its command out on an old one.");
   }
 }

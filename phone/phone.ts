@@ -10,7 +10,7 @@ export const phone = mark === 'ios' || mark === 'android' ? mark : null;
 
 const inApp = phone && import('./in-app.ts');
 
-export type Shared = {title?: string; text?: string; url?: string};
+export type Shared = {title?: string; text?: string; url?: string; files?: File[]};
 
 /** Opens the share sheet: the phone's, or a computer's own. False where there is none, and then a Copy button does it. */
 export async function share(what: Shared): Promise<boolean> {
@@ -18,7 +18,8 @@ export async function share(what: Shared): Promise<boolean> {
     const {protocol, hostname} = new URL(what.url);
     if (protocol !== 'https:' || hostname === 'localhost') throw new Error(`${what.url} opens nowhere but in this app: share the site's address`);
   }
-  if (phone === 'android') return (await inApp)!.share(what).then(() => true);
+  // An iPhone's page has a sheet of its own, which takes a file only in the few seconds after a press.
+  if (phone === 'android' || (phone && what.files?.length)) return (await inApp)!.share(what).then(() => true);
   if (!navigator.share || navigator.canShare?.(what) === false) return false;
   try {
     await navigator.share(what);
@@ -26,6 +27,18 @@ export async function share(what: Shared): Promise<boolean> {
     // They closed the sheet, or pressed twice and it is open already: both are answers.
     if (!['AbortError', 'InvalidStateError'].includes((error as Error).name)) throw error;
   }
+  return true;
+}
+
+/**
+ * Puts a file among the person's own: from a browser with the downloads; on Android a picture, film or sound in its library, and
+ * anything else where they say; on an iPhone through the share sheet, which has both Photos and Files. False when they closed it.
+ */
+export async function save(file: File): Promise<boolean> {
+  if (phone) return (await inApp)!.save(file);
+  const link = Object.assign(document.createElement('a'), {href: URL.createObjectURL(file), download: file.name});
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
   return true;
 }
 

@@ -17,6 +17,7 @@ describe('an app’s settings', () => {
   it('pass when they are right, and name the app to the stores', () => {
     expect(problemsIn(right)).toEqual([]);
     expect(appId(right)).toBe('com.hubnx.example');
+    expect(problemsIn({...right, web: {command: 'pnpm build', folder: 'local/phone-web'}, reasons: {location: 'hubnx Example shows where you stand on its map.'}})).toEqual([]);
   });
 
   it.each<[string, Partial<PhoneApp>]>([
@@ -30,10 +31,12 @@ describe('an app’s settings', () => {
     ['web.command', {web: {command: ' ', folder: 'dist'}}],
     ['web.folder', {web: {command: 'pnpm build', folder: '../elsewhere'}}],
     ['web.folder', {web: {command: 'pnpm build', folder: '/elsewhere'}}],
-    ['web.folder', {web: {command: 'pnpm build', folder: 'local/phone/ios/www'}}],
+    ['web.folder', {web: {command: 'pnpm build', folder: './local/phone/ios/www'}}],
+    ['web.folder', {web: {command: 'pnpm build', folder: 'local'}}],
+    ['web.folder', {web: {command: 'pnpm build', folder: '.'}}],
     ['background.dark', {background: {light: '#ffffff', dark: 'black'}}],
     ['oldest.ios', {oldest: {ios: '18', android: 26}}],
-    ['oldest.ios', {oldest: {ios: '14.0', android: 26}}],
+    ['oldest.ios', {oldest: {ios: '15.0', android: 26}}],
     ['oldest.ios', {oldest: {ios: '17.0', android: 26}, signsIn: true}],
     ['oldest.android', {oldest: {ios: '18.0', android: 24}}],
     ['reasons.location', {reasons: {location: 'Location'}}],
