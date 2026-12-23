@@ -123,6 +123,22 @@ describe('saving a file', () => {
   });
 });
 
+describe('notices', () => {
+  it('are the iPhone app’s alone', async () => {
+    for (const mark of [undefined, 'android']) expect((await onPage(mark)).notices).toBeNull();
+  });
+
+  it('say whether they may come, and where a server sends them', async () => {
+    const {notices} = await onPage('ios');
+    answer = {state: 'off'};
+    expect(await notices!.state()).toBe('off');
+    answer = {address: '0a1b'};
+    expect(await notices!.address()).toBe('0a1b');
+    answer = undefined;
+    expect(await notices!.address()).toBeNull();
+  });
+});
+
 describe('signing in', () => {
   const ways = ['/api/sign-in?back=/me/', '/api/signed-in'] as const;
   /** A page at that address, which writes down where it goes. */

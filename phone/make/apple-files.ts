@@ -81,7 +81,7 @@ export function withParts(settings: string, parts: readonly string[]): string {
   return JSON.stringify({...read, packageClassList: [...read.packageClassList, ...parts.map(part => `${part}Plugin`)]}, null, 2);
 }
 
-/** What Apple must allow an app by its name: to open its site's links, and to hear when the site's sign-in is over. */
+/** What Apple must allow an app by its name: to open its site's links, to hear when the site's sign-in is over, and to be sent notices. */
 export const appleEntitlements = (app: PhoneApp): string => `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -90,7 +90,7 @@ export const appleEntitlements = (app: PhoneApp): string => `<?xml version="1.0"
 	<array>
 		<string>applinks:${siteHost(app)}</string>
 ${app.signsIn ? `\t\t<string>webcredentials:${siteHost(app)}</string>\n` : ''}	</array>
-</dict>
+${app.notices ? '\t<key>aps-environment</key>\n\t<string>production</string>\n' : ''}</dict>
 </plist>
 `;
 

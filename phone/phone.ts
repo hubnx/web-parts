@@ -42,6 +42,19 @@ export async function save(file: File): Promise<boolean> {
   return true;
 }
 
+/** Whether this person's notices may come: not asked yet, yes, or no, which only the phone's own settings change. */
+export type NoticesState = 'ask' | 'on' | 'off';
+
+/** Notices in an iPhone app, whose web view has none of the web's. Null in a browser, which has the web's own push, and on Android. */
+export const notices = phone !== 'ios' ? null : {
+  state: async (): Promise<NoticesState> => (await inApp)!.noticesState(),
+  /**
+   * Where a server sends this phone's notices, through Apple, or null when the person said no. The first time it asks them, so call it
+   * at a press. Once they are on, call it at every start: Apple may give another address.
+   */
+  address: async (): Promise<string | null> => (await inApp)!.noticesAddress(),
+};
+
 /**
  * Signs the person in as the site does: `start` is the site's address that sends a browser to sign in (`/api/sign-in?back=/me/`),
  * `end` the one it comes back to (`/api/signed-in`), and then the page the site names opens. False when they closed it. In a

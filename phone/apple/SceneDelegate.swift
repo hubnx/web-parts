@@ -45,8 +45,21 @@ final class PageViewController: CAPBridgeViewController {
         loadViewIfNeeded()
         guard let start = bridge?.config.localURL, var page = URLComponents(url: link, resolvingAgainstBaseURL: true) else { return }
         (page.scheme, page.host, page.port) = (start.scheme, start.host, start.port)
+        // A name and a password before the host are in no address of the app's own, and with them the page wouldn't open.
+        (page.user, page.password) = (nil, nil)
         guard let url = page.url else { return }
         webView?.load(URLRequest(url: url))
+    }
+
+    private var opened = ""
+
+    /// Opens the page a pressed notice names, once: the phone may tell of the one that starts the app in two places.
+    func open(_ pressed: UNNotificationResponse) {
+        let notice = pressed.notification
+        let which = "\(notice.request.identifier) \(notice.date.timeIntervalSince1970)"
+        guard which != opened, let page = notice.request.content.userInfo["page"] as? String, let link = URL(string: page) else { return }
+        opened = which
+        open(link)
     }
 }
 
@@ -73,6 +86,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
         connectionOptions.userActivities.forEach(openLink)
+        connectionOptions.notificationResponse.map(pages.open)
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {

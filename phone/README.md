@@ -79,13 +79,14 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
 [data-phone] .header { padding-top: var(--edge-top, 0px); } /* and --edge-right, --edge-bottom, --edge-left */
 ```
 
-`import {phone, phoneFetch, save, share, signIn} from '@hubnx/phone'`:
+`import {notices, phone, phoneFetch, save, share, signIn} from '@hubnx/phone'`:
 
 | | In the app | In a browser |
 |---|---|---|
 | `phone` | `'ios'` or `'android'` | `null` |
 | `share({title, text, url, files})` | The phone's share sheet | The browser's own; `false` where there is none for these, for a Copy or a Save button to take over |
 | `save(file)` | Android: a picture, film or sound goes to its library, anything else where the person says. iPhone: the share sheet, with Photos and Files in it. `false` when they closed it | A download |
+| `notices` | On an iPhone `state()` and `address()`, for its notices (below); on Android `null`: no web view there has any, so an app that lives by them is better one of Google's Trusted Web Activities, whose pages Chrome draws | `null`: the web's own push does it |
 | `phoneFetch(address, options)` | On an iPhone, sent by the phone itself: `/api/me` to the app's own site, with its cookies; to any other site without | `fetch` |
 | `signIn(start, end)` | On an iPhone, in the phone's own browser over the app (below); `false` when they closed it. None on Android yet | The page goes to `start` |
 | `navigator.geolocation` | Asks the person in the app's own words, once `reasons.location` is there | The browser's own |
@@ -111,6 +112,17 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
   `reasons.microphone` too.
 - **Ask for a permission at a press, never as the page opens**: a person can decide then, and on an iPhone the phone's own part
   takes `navigator.geolocation` over a moment after the page's first script.
+- **An iPhone's notices** need `notices: true` in the settings, the push capability on the App ID and Apple's push key on your
+  server. `notices.address()` asks the person, so call it at a press, and gives the phone's address, or `null` when they said no.
+  Your server sends to it as below, and a press on the notice opens its `page`. An address Apple answers with 410 is gone.
+
+  ```jsonc
+  // POST https://api.push.apple.com/3/device/<address>, by HTTP/2, with apns-topic: com.hubnx.example and apns-push-type: alert
+  {"aps": {"alert": {"title": "New booking", "body": "Tuesday, 10:00"}, "sound": "default"}, "page": "/bookings/12"}
+  ```
+
+- **A film or a sound of the app's own answers a script on an iPhone without a status**: `fetch` gives its bytes, with `status` 0 and
+  `ok` false. Ask whether `status >= 400` instead. `<audio>` and `<video>` play it as ever.
 - **No service worker in the app** (`if (!phone)`): its files are already there, and Android's would answer every folder with the
   first page.
 - **Going back.** Android's back button closes the open dialog or popover, else goes back a page, else puts the app away. A page

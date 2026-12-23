@@ -1,7 +1,7 @@
 // The app's half of phone.ts. A browser never loads this file.
 
 import {Capacitor, registerPlugin} from '@capacitor/core';
-import type {Shared} from './phone.ts';
+import type {NoticesState, Shared} from './phone.ts';
 import {nowAndOnReturn, positionBy, type PhonePosition} from './position.ts';
 
 // Only an app that gives its reason has the iPhone's part. On Android the page's own already asks as the app.
@@ -42,6 +42,11 @@ export async function share({files = [], ...words}: Shared): Promise<void> {
 }
 
 export const save = async (file: File): Promise<boolean> => (await Sharing.save({id: await hand(file), type: typeOf(file)})).saved;
+
+/** The iPhone's side, apple/Notices.swift. It answers `ask` with nothing when the person said no. */
+const Notices = registerPlugin<{state(): Promise<{state: NoticesState}>; ask(): Promise<{address: string} | undefined>}>('Notices');
+export const noticesState = async (): Promise<NoticesState> => (await Notices.state()).state;
+export const noticesAddress = async (): Promise<string | null> => (await Notices.ask())?.address ?? null;
 
 /** The iPhone's side, apple/SignIn.swift. It answers nothing when the person closed the browser. */
 const SignIn = registerPlugin<{open(way: {start: string; end: string}): Promise<{page: string} | undefined>}>('SignIn');

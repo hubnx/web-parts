@@ -35,6 +35,8 @@ export type PhoneApp = {
   reasons: Reasons;
   /** Whether people sign in on an iPhone, in the phone's own browser: `signIn` in phone.ts. */
   signsIn?: boolean;
+  /** Whether it sends an iPhone notices, by Apple's own way (`notices` in phone.ts). An Android app made here has none. */
+  notices?: boolean;
 };
 
 /** The app's name to both stores, which can never change once it is out. */
