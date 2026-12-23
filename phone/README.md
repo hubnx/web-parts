@@ -41,7 +41,7 @@ export default app;
 
 | Command | Does | Needs |
 |---|---|---|
-| `check` | Opens the app as the folder stands, in simulators nobody sees, at iPhone SE, 15 Pro Max and iPad sizes. Leaves its pictures, light and dark, and fails on a blank screen, a phone's clock that can't be read on one, a script that failed, a blocked request, or a permission asked for before anyone touched anything. Then takes the app's own steps (below) | A Mac with Xcode |
+| `check` | Opens the app as the folder stands, in simulators nobody sees, at iPhone SE, 17 Pro Max and 13-inch iPad sizes. Leaves its pictures, light and dark, and fails on a blank screen, a phone's clock that can't be read on one, a script that failed, a blocked request, or a permission asked for before anyone touched anything. Then takes the app's own steps (below) | A Mac with Xcode |
 | `ios` | An archive for the App Store, unsigned | A Mac with Xcode |
 | `android` | A bundle for Google Play, unsigned | Java 21 and Google's Android tools, whose license is yours to accept: no command here does |
 

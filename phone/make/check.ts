@@ -13,13 +13,13 @@ import {answerOf} from './run-tool.ts';
 import {deleteLeftOver, install, newestSystem, open, picture, placeAt, setTheme, withSimulator} from './simulator.ts';
 
 /**
- * The narrowest iPhone our oldest system runs on, and the large iPhone and the iPad whose pictures the App Store takes. `clock`:
- * the strip at the top that the phone keeps for its own clock, as a share of the height.
+ * The narrowest iPhone our oldest system runs on, and the largest iPhone and iPad, whose pictures the App Store takes (1320 × 2868
+ * and 2064 × 2752). `clock`: the strip at the top that the phone keeps for its own clock, as a share of the height.
  */
 const Sizes = [
   {name: 'iPhone SE', type: 'iPhone-SE-3rd-generation', clock: 20 / 667},
-  {name: 'iPhone 15 Pro Max', type: 'iPhone-15-Pro-Max', clock: 59 / 932},
-  {name: 'iPad', type: 'iPad-Air-13-inch-M3', clock: 24 / 1366},
+  {name: 'iPhone 17 Pro Max', type: 'iPhone-17-Pro-Max', clock: 62 / 956},
+  {name: 'iPad', type: 'iPad-Pro-13-inch-M4-8GB', clock: 24 / 1376},
 ];
 /** A clock that can't be read has 1.1, as black on a dark page; an iPhone's own choice over a page behind a menu 2.3. */
 const LeastContrast = 2;

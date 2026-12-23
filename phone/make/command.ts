@@ -13,7 +13,7 @@ const Help = `phone <command>, in the folder of an app with a phone.config.ts:
   phone ios       makes the app for iPhone and iPad, unsigned, from the commit you are at (needs a Mac with Xcode)
   phone android   makes the app for Android, unsigned, from the commit you are at (needs Java 21 and Google's Android tools;
                   --by '<command>' has that command build it instead, in the project's folder, on another machine say)
-  phone check     opens it as it stands, hidden, at iPhone SE, 15 Pro Max and iPad sizes: its pictures land in local/phone`;
+  phone check     opens it as it stands, hidden, at iPhone SE, 17 Pro Max and 13-inch iPad sizes: its pictures land in local/phone`;
 
 /** Makes what a store takes with `make`, from the commit the folder is at, and says what it is. */
 async function release(folder: string, what: string, make: (making: Making) => Promise<string>): Promise<void> {
