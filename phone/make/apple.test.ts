@@ -1,0 +1,98 @@
+// Makes a real project from the installed Capacitor's own template, so a new version whose files moved fails here first.
+
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {afterAll, beforeAll, describe, expect, it, vi} from 'vitest';
+import type {PhoneApp} from '../settings.ts';
+import {appleColour, applePlist} from './apple-files.ts';
+import {makeAppleProject} from './apple.ts';
+import {change} from './edit.ts';
+
+// Capacitor's own command makes each project: 15 seconds on a busy computer.
+vi.setConfig({testTimeout: 60_000});
+
+const app: PhoneApp = {
+  slug: 'example',
+  name: 'Example',
+  version: '2.3.4',
+  web: {command: 'true', folder: 'dist'},
+  icon: 'icon.png',
+  background: {light: '#ffffff', dark: '#101418'},
+  oldest: {ios: '18.0', android: 26},
+  turns: true,
+  reasons: {location: 'Example shows where you & your friends stand.'},
+};
+
+const folder = mkdtempSync(join(tmpdir(), 'phone-shell-'));
+afterAll(() => rmSync(folder, {recursive: true, force: true}));
+
+function made(settings: PhoneApp, name: string): (file: string) => string {
+  const builds = join(folder, name);
+  mkdirSync(builds);
+  const project = makeAppleProject({app: settings, folder, web: join(folder, 'dist'), builds, build: 412});
+  return file => readFileSync(join(project, file), 'utf8');
+}
+
+beforeAll(() => {
+  mkdirSync(join(folder, 'dist', 'about'), {recursive: true});
+  const page = (title: string) => `<!doctype html><html><head><meta name="viewport" content="width=device-width"><title>${title}</title></head></html>`;
+  writeFileSync(join(folder, 'dist', 'index.html'), page('Example'));
+  writeFileSync(join(folder, 'dist', 'about', 'index.html'), page('About'));
+  writeFileSync(join(folder, 'icon.png'), 'the icon');
+});
+
+describe('the iPhone project', () => {
+  it('carries the app’s settings, its web files and our own parts', () => {
+    const read = made(app, 'whole');
+    const project = read('App.xcodeproj/project.pbxproj');
+    expect(project.match(/MARKETING_VERSION = 2\.3\.4;/g)).toHaveLength(2);
+    expect(project.match(/CURRENT_PROJECT_VERSION = 412;/g)).toHaveLength(2);
+    expect(project.match(/IPHONEOS_DEPLOYMENT_TARGET = 18\.0;/g)).toHaveLength(4);
+    expect(project.match(/PRODUCT_BUNDLE_IDENTIFIER = com\.hubnx\.example;/g)).toHaveLength(2);
+
+    const plist = read('App/Info.plist');
+    expect(plist).toContain('<string>Example shows where you &amp; your friends stand.</string>');
+    expect(plist).toMatch(/<key>ITSAppUsesNonExemptEncryption<\/key>\s*<false\/>/);
+    expect(plist).toMatch(/<key>CFBundleDisplayName<\/key>\s*<string>Example<\/string>/);
+
+    expect(read('App/SceneDelegate.swift')).toContain('PageViewController()');
+    expect(read('App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png')).toBe('the icon');
+    expect(read('App/public/about/index.html')).toMatch(/<html data-phone="ios">.*About/);
+    expect(read('App/App.entitlements')).toContain('<string>applinks:example.hubnx.com</string>');
+    expect(project.match(/CODE_SIGN_ENTITLEMENTS = App\/App\.entitlements;/g)).toHaveLength(2);
+    expect(project.split('\n').filter(line => line.includes('Position.swift'))).toHaveLength(4);
+    expect(read('App/Position.swift')).toContain('class PositionPlugin');
+    expect(project.split('\n').filter(line => line.includes('Request.swift'))).toHaveLength(4);
+    expect(JSON.parse(read('App/capacitor.config.json'))).toMatchObject({appId: 'com.hubnx.example', appendUserAgent: 'com.hubnx.example/2.3.4', packageClassList: ['RequestPlugin', 'PositionPlugin']});
+  });
+
+  it('asks for nothing an app gives no reason for, and has none of its code', () => {
+    const read = made({...app, reasons: {}}, 'plain');
+    expect(read('App/Info.plist')).not.toContain('UsageDescription');
+    expect(read('App.xcodeproj/project.pbxproj')).not.toContain('Position');
+    expect(JSON.parse(read('App/capacitor.config.json'))).toMatchObject({packageClassList: ['RequestPlugin']});
+  });
+
+  it('stays upright on a phone that shouldn’t turn, and still turns on an iPad', () => {
+    const plist = made({...app, turns: false}, 'upright')('App/Info.plist');
+    const [phone, tablet] = [...plist.matchAll(/<key>UISupportedInterfaceOrientations(?:~ipad)?<\/key>\s*<array>([^]*?)<\/array>/g)].map(([, list]) => list!.match(/<string>/g)!.length);
+    expect([phone, tablet]).toEqual([1, 4]);
+  });
+});
+
+describe('a change to one of Capacitor’s files', () => {
+  it('stops when the words have moved', () => {
+    expect(() => applePlist('<plist></plist>', app)).toThrow(/Info\.plist: "<string>armv7<\/string>" is there 0 times, not 1/);
+    expect(() => change('a file', 'one one', 'one', 'two')).toThrow(/2 times, not 1/);
+  });
+
+  it('takes the new words as they are, dollar signs too', () => {
+    expect(change('a file', 'price', 'price', "$& $' $1")).toBe("$& $' $1");
+  });
+});
+
+it('a colour holds both themes', () => {
+  const {colors} = JSON.parse(appleColour(app.background)) as {colors: {color: {components: {red: string}}}[]};
+  expect(colors.map(({color}) => color.components.red)).toEqual(['0xFF', '0x10']);
+});
