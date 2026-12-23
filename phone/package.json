@@ -10,6 +10,9 @@
     "url": "git+https://github.com/hubnx/web-parts.git",
     "directory": "phone"
   },
+  "bin": {
+    "phone": "./make/run.mjs"
+  },
   "exports": {
     ".": "./phone.ts",
     "./settings": "./settings.ts"

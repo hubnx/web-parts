@@ -22,6 +22,9 @@ them under the license; the feedback parts only work for Hub Nexus's apps (see [
 | `html` | anywhere | `escapeHtml` |
 | `web-parts.css` · `licenses.css` · `more-from-hub-nexus.css` | in the page | The styles, drawn on the app's own colour tokens (below). `web-parts.css` imports the other two, which an app can also take alone |
 
+**[`phone/`](phone/README.md)** is a package of its own, `@hubnx/phone`: from a site's built files and a page of settings
+it makes the app for iPhone, iPad and Android, and opens it in hidden simulators to check it.
+
 ## Use it in an app
 
 **1. Pin it by commit** in the app's `package.json`, and change the commit to update:

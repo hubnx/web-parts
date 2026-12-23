@@ -1,0 +1,116 @@
+# @hubnx/phone
+
+The shell [Hub Nexus](https://www.hubnx.com)'s apps share on iPhone, iPad and Android. An app gives its settings and its
+built web files, and gets an app for each store back. Made on [Capacitor](https://capacitorjs.com) 8. MIT licensed.
+
+The native projects are made fresh at every build, from Capacitor's own templates and the app's settings: nobody edits one
+by hand, and none goes into git.
+
+## Use it in an app
+
+**1. Install it by commit**, with Node 24 and pnpm:
+
+```json
+"devDependencies": {
+  "@hubnx/phone": "github:hubnx/web-parts#<commit SHA>&path:/phone"
+}
+```
+
+**2. Write `phone.config.ts`** beside `package.json`. A wrong setting stops every command, which then names it.
+
+```ts
+import type {PhoneApp} from '@hubnx/phone/settings';
+
+const app: PhoneApp = {
+  slug: 'example', // com.hubnx.example, and the links of https://example.hubnx.com
+  name: 'hubnx Example', // under the icon, where 13 letters fit; letters, numbers and spaces
+  version: '1.0.0',
+  web: {command: 'pnpm build', folder: 'dist'},
+  icon: 'phone/icon.png', // 1024 × 1024 pixels, no transparency
+  background: {light: '#ffffff', dark: '#101418'}, // the page's own, shown while it opens
+  oldest: {ios: '18.0', android: 26},
+  turns: true, // a tablet always turns
+  reasons: {location: 'Example shows where you stand on its map.'}, // one for each permission it needs, none for the rest
+};
+
+export default app;
+```
+
+**3. Run it** with `pnpm exec phone <command>`. Everything it makes lands in `local/phone/`, which git must ignore.
+
+| Command | Does | Needs |
+|---|---|---|
+| `check` | Opens the app as the folder stands, in simulators nobody sees, at iPhone SE, 15 Pro Max and iPad sizes. Leaves its pictures, light and dark, and fails on a blank screen, a script that failed, a blocked request, or a permission asked for before anyone touched anything. Then takes the app's own steps (below) | A Mac with Xcode |
+| `ios` | An archive for the App Store, unsigned | A Mac with Xcode |
+| `android` | A bundle for Google Play, unsigned | Java 21 and Google's Android tools, whose license is yours to accept: no command here does |
+
+- **`ios` and `android` build a commit, never a changed folder**, and say which. The build's number is the count of commits.
+- **The app holds the web build's files**, all but those whose name starts with a dot (`.well-known`): they mean nothing in an app.
+  `plugins/`, `cordova.js`, `cordova_plugins.js` and `phone-edges.css` at its top are the app's own names, and are refused.
+- **`android --by '<command>'`** has your command build it in Gradle's place, on another machine say. It runs in the project's
+  folder and must leave `android/app/build/outputs/bundle/release/app-release.aab` there. That folder holds all that Gradle
+  needs in `android/` and `capacitor-android/`, and the app's web files by name alone, each one empty: their contents go in
+  afterwards, on your own computer.
+- **Signing and sending** are the release's own step, for whoever holds the keys.
+- **Pictures for the App Store** are among `check`'s: the large iPhone's and the iPad's have the sizes it asks for. It takes none
+  with transparency, so turn them to JPEG first: `sips -s format jpeg <picture>.png --out <picture>.jpg`.
+- **An app's own steps**: a `phone.check.js` beside the settings has `check` do the app's main job too, with a light and a dark
+  picture after each step. A step that throws is a fault. The permissions are given, and the simulated phone stands in Seattle.
+  Each step counts as a press, so the phone's own share sheet opens for it too; nothing can close that sheet, so it comes last.
+
+  ```js
+  window.phoneSteps = {
+    async here() { // the picture's name
+      document.querySelector('.here-button').click();
+      while (!document.querySelector('.is-found')) await new Promise(done => setTimeout(done, 200));
+    },
+  };
+  ```
+
+## In a page
+
+On its way into the app, and never on the site, every page gets `<html data-phone="ios">` or `"android"`, the whole of the
+screen, and four lengths: how far the phone's clock, camera and home bar reach into it.
+
+```css
+[data-phone] .header { padding-top: var(--edge-top, 0px); } /* and --edge-right, --edge-bottom, --edge-left */
+```
+
+`import {phone, phoneFetch, share} from '@hubnx/phone'`:
+
+| | In the app | In a browser |
+|---|---|---|
+| `phone` | `'ios'` or `'android'` | `null` |
+| `share({title, text, url})` | The phone's share sheet | The browser's own; `false` where there is none, for a Copy button to take over |
+| `phoneFetch(address, options)` | On an iPhone, sent by the phone itself, without cookies | `fetch` |
+| `navigator.geolocation` | Asks the person in the app's own words, once `reasons.location` is there | The browser's own |
+
+- **An iPhone's page is at `capacitor://localhost`**, so a server that answers only its own site's pages refuses it: ask with
+  `phoneFetch`. Android's pages keep the site's address.
+- **The pages' requests name the app** after the browser's own name (`com.hubnx.example/1.0.0`), as free map and search services
+  ask of one: an iPhone app's page has no address to send them.
+- **Ask for a permission at a press, never as the page opens**: a person can decide then, and on an iPhone the phone's own part
+  takes `navigator.geolocation` over a moment after the page's first script.
+- **No service worker in the app** (`if (!phone)`): its files are already there, and Android's would answer every folder with the
+  first page.
+- **Going back.** Android's back button closes the open dialog or popover, else goes back a page, else puts the app away. A page
+  with something else to close cancels the event: `document.addEventListener('phone-back', event => event.preventDefault())`.
+  On an iPhone a swipe from the left edge goes back.
+- **Links to the site open the app** at that page, once the site names the app in two files, both served as
+  `application/json` with no redirect. The first has no ending, so a host that guesses a file's kind from its name has to be told,
+  and one that sends `/about` on to `/about/` must leave it alone:
+
+  ```jsonc
+  // /.well-known/apple-app-site-association (TEAMID: the Apple account's)
+  {"applinks": {"details": [{"appIDs": ["TEAMID.com.hubnx.example"], "components": [{"/": "/*"}]}]}}
+  // /.well-known/assetlinks.json (the fingerprint: of the key Google signs with, in the Play Console)
+  [{"relation": ["delegate_permission/common.handle_all_urls"], "target": {"namespace": "android_app", "package_name": "com.hubnx.example", "sha256_cert_fingerprints": ["AB:CD:…"]}}]
+  ```
+
+- A link to anywhere else opens in the phone's browser.
+
+## Changing it
+
+- **Capacitor stays at 8 for now**: 9 needs Xcode 27, which runs on no Intel Mac.
+- The tests make real projects from the installed Capacitor's templates, so a new version whose files moved stops there first.
+- `make/in-page.js` goes into the copy that `check` opens, and into no app people get.
