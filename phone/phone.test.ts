@@ -3,7 +3,8 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 const asked = vi.hoisted(() => [] as [string, unknown][]);
-let answer: object | Promise<object> = {};
+/** What the phone answers; nothing at all, when its side says only that it is done. */
+let answer: object | undefined | Promise<object> = {};
 vi.mock('@capacitor/core', () => ({
   Capacitor: {isPluginAvailable: (name: string) => name === 'Position'},
   registerPlugin: (name: string) => new Proxy({}, {get: (_, method) => async (options: unknown) => (asked.push([`${name}.${String(method)}`, options]), answer)}),
@@ -59,6 +60,58 @@ describe('sharing', () => {
   });
 });
 
+describe('signing in', () => {
+  const ways = ['/api/sign-in?back=/me/', '/api/signed-in'] as const;
+  /** A page at that address, which writes down where it goes. */
+  const pageAt = (address: string) => {
+    const {protocol, host, pathname, search, href} = new URL(address);
+    const place = {protocol, host, pathname, search, href, assign: vi.fn(), reload: vi.fn()};
+    vi.stubGlobal('location', place);
+    return place;
+  };
+
+  it('goes out and back by the phone’s own browser, then opens the page the site names', async () => {
+    const place = pageAt('capacitor://localhost/');
+    const {signIn} = await onPage('ios');
+    answer = {page: 'https://example.hubnx.com/me/?new#today'};
+    expect(await signIn(...ways)).toBe(true);
+    expect(asked).toContainEqual(['SignIn.open', {start: 'capacitor://localhost/api/sign-in?back=/me/', end: 'capacitor://localhost/api/signed-in'}]);
+    expect(place.assign).toHaveBeenCalledExactlyOnceWith('capacitor://localhost/me/?new#today');
+    expect(place.reload).not.toHaveBeenCalled();
+  });
+
+  it('opens the page in the app, whatever its path looks like', async () => {
+    const place = pageAt('capacitor://localhost/');
+    const {signIn} = await onPage('ios');
+    answer = {page: 'https://example.hubnx.com//elsewhere.example/me/'};
+    expect(await signIn(...ways)).toBe(true);
+    expect(place.assign).toHaveBeenCalledExactlyOnceWith('capacitor://localhost//elsewhere.example/me/');
+  });
+
+  it('loads the page again when it is the one they are on', async () => {
+    const place = pageAt('capacitor://localhost/me/?new');
+    const {signIn} = await onPage('ios');
+    answer = {page: 'https://example.hubnx.com/me/?new#today'};
+    expect(await signIn(...ways)).toBe(true);
+    expect(place.reload).toHaveBeenCalledOnce();
+  });
+
+  it('stays where it is when they closed the browser', async () => {
+    const place = pageAt('capacitor://localhost/');
+    const {signIn} = await onPage('ios');
+    answer = undefined;
+    expect(await signIn(...ways)).toBe(false);
+    expect(place.assign).not.toHaveBeenCalled();
+  });
+
+  it('is the site’s own way in a browser, and says so where there is none', async () => {
+    const place = pageAt('https://example.hubnx.com/');
+    expect(await (await onPage(undefined)).signIn(...ways)).toBe(true);
+    expect(place.assign).toHaveBeenCalledExactlyOnceWith(ways[0]);
+    await expect((await onPage('android')).signIn(...ways)).rejects.toThrow('Android');
+  });
+});
+
 describe('a request the phone sends', () => {
   const post = {method: 'POST', headers: {'content-type': 'application/json'}, body: '{"a":1}'};
 
@@ -68,14 +121,14 @@ describe('a request the phone sends', () => {
     const {phoneFetch} = await onPage('ios');
     answer = {status: 200, headers: {'content-type': 'application/json'}, body: base64('"café"')};
     const response = await phoneFetch('https://www.hubnx.com/api/feedback', post);
-    expect(asked).toContainEqual(['Request.send', {url: 'https://www.hubnx.com/api/feedback', method: 'POST', headers: {'content-type': 'application/json'}, body: base64('{"a":1}')}]);
+    expect(asked).toContainEqual(['Request.send', {url: 'https://www.hubnx.com/api/feedback', method: 'POST', headers: {'content-type': 'application/json'}, credentials: 'same-origin', body: base64('{"a":1}')}]);
     expect([response.ok, response.headers.get('content-type'), await response.json()]).toEqual([true, 'application/json', 'café']);
     answer = {status: 204, headers: {}, body: ''};
     expect((await phoneFetch('https://www.hubnx.com/api/feedback', {method: 'POST', body: 'hello'})).status).toBe(204);
     expect(asked.at(-1)).toEqual(['Request.send', expect.objectContaining({headers: {'content-type': 'text/plain;charset=UTF-8'}, body: base64('hello')})]);
   });
 
-  it('stops when the page says so, before it is sent and after, and refuses to send cookies', async () => {
+  it('stops when the page says so, before it is sent and after', async () => {
     const {phoneFetch} = await onPage('ios');
     await expect(phoneFetch('https://www.hubnx.com/', {signal: AbortSignal.abort()})).rejects.toThrow(/abort/i);
     expect(asked.filter(([name]) => name === 'Request.send')).toEqual([]);
@@ -85,8 +138,6 @@ describe('a request the phone sends', () => {
     await vi.waitFor(() => expect(asked.at(-1)![0]).toBe('Request.send'));
     stop.abort();
     await expect(waiting).rejects.toThrow(/abort/i);
-    answer = {};
-    await expect(phoneFetch('https://www.hubnx.com/', {credentials: 'include'})).rejects.toThrow('no cookies');
   });
 
   it('is the page’s own anywhere else', async () => {

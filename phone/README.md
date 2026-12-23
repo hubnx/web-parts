@@ -31,6 +31,7 @@ const app: PhoneApp = {
   oldest: {ios: '18.0', android: 26},
   turns: true, // a tablet always turns
   reasons: {location: 'Example shows where you stand on its map.'}, // one for each permission it needs, none for the rest
+  signsIn: true, // only where people sign in on an iPhone
 };
 
 export default app;
@@ -76,17 +77,23 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
 [data-phone] .header { padding-top: var(--edge-top, 0px); } /* and --edge-right, --edge-bottom, --edge-left */
 ```
 
-`import {phone, phoneFetch, share} from '@hubnx/phone'`:
+`import {phone, phoneFetch, share, signIn} from '@hubnx/phone'`:
 
 | | In the app | In a browser |
 |---|---|---|
 | `phone` | `'ios'` or `'android'` | `null` |
 | `share({title, text, url})` | The phone's share sheet | The browser's own; `false` where there is none, for a Copy button to take over |
-| `phoneFetch(address, options)` | On an iPhone, sent by the phone itself, without cookies | `fetch` |
+| `phoneFetch(address, options)` | On an iPhone, sent by the phone itself: `/api/me` to the app's own site, with its cookies; to any other site without | `fetch` |
+| `signIn(start, end)` | On an iPhone, in the phone's own browser over the app (below); `false` when they closed it. None on Android yet | The page goes to `start` |
 | `navigator.geolocation` | Asks the person in the app's own words, once `reasons.location` is there | The browser's own |
 
 - **An iPhone's page is at `capacitor://localhost`**, so a server that answers only its own site's pages refuses it: ask with
   `phoneFetch`. Android's pages keep the site's address.
+- **Signing in on an iPhone** goes the site's own way: `signIn('/api/sign-in?back=/me/', '/api/signed-in')`. The phone asks the site
+  for `start`, opens the page it redirects to in its own browser, waits for that to come to `end`, asks the site for the whole of
+  that address, and opens the page it redirects to in the app. So the site needs nothing new but its name for the app
+  (`webcredentials`, below), and other accounts connected this way, a calendar's say, work too. The site's cookies stay with the
+  phone: a page learns who is signed in by asking, `phoneFetch('/api/me')`, and `document.cookie` is always empty.
 - **The pages' requests name the app** after the browser's own name (`com.hubnx.example/1.0.0`), as free map and search services
   ask of one: an iPhone app's page has no address to send them.
 - **Ask for a permission at a press, never as the page opens**: a person can decide then, and on an iPhone the phone's own part
@@ -98,11 +105,14 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
   On an iPhone a swipe from the left edge goes back.
 - **Links to the site open the app** at that page, once the site names the app in two files, both served as
   `application/json` with no redirect. The first has no ending, so a host that guesses a file's kind from its name has to be told,
-  and one that sends `/about` on to `/about/` must leave it alone:
+  and one that sends `/about` on to `/about/` must leave it alone. On an iPhone `components` says which links: leave out
+  `/api/`, where a browser that is signing in passes through, and every page the app doesn't hold, one your server makes for each
+  customer say, since such a link would open the app's first page:
 
   ```jsonc
   // /.well-known/apple-app-site-association (TEAMID: the Apple account's)
-  {"applinks": {"details": [{"appIDs": ["TEAMID.com.hubnx.example"], "components": [{"/": "/*"}]}]}}
+  {"applinks": {"details": [{"appIDs": ["TEAMID.com.hubnx.example"], "components": [{"/": "/api/*", "exclude": true}, {"/": "/*"}]}]},
+   "webcredentials": {"apps": ["TEAMID.com.hubnx.example"]}} // for signsIn; Apple's own copy can be a day old
   // /.well-known/assetlinks.json (the fingerprint: of the key Google signs with, in the Play Console)
   [{"relation": ["delegate_permission/common.handle_all_urls"], "target": {"namespace": "android_app", "package_name": "com.hubnx.example", "sha256_cert_fingerprints": ["AB:CD:…"]}}]
   ```

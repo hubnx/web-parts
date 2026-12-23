@@ -30,8 +30,21 @@ export async function share(what: Shared): Promise<boolean> {
 }
 
 /**
- * A request the phone itself sends, without cookies, for a server that answers its own sites' pages alone: an iPhone app's page
- * is at capacitor://localhost, which no server knows. In a browser, and on Android, whose pages keep the site's address, it is `fetch`.
+ * Signs the person in as the site does: `start` is the site's address that sends a browser to sign in (`/api/sign-in?back=/me/`),
+ * `end` the one it comes back to (`/api/signed-in`), and then the page the site names opens. False when they closed it. In a
+ * browser the page itself goes; over an iPhone app the phone's own browser does, for an app whose settings say `signsIn`.
+ */
+export async function signIn(start: string, end: string): Promise<boolean> {
+  if (phone === 'ios') return (await inApp)!.signIn(start, end);
+  if (phone) throw new Error('signIn: an Android app made here has none yet');
+  location.assign(start);
+  return true;
+}
+
+/**
+ * A request the phone itself sends, for a server that answers its own site's pages alone: an iPhone app's page is at
+ * capacitor://localhost, which no server knows. `/api/me` is the app's own site's, and goes with its cookies; they go nowhere
+ * else. In a browser, and on Android, whose pages keep the site's address, it is `fetch`.
  */
 export const phoneFetch: typeof fetch = async (address, options) =>
   phone === 'ios' ? (await inApp)!.phoneFetch(address, options) : fetch(address, options);

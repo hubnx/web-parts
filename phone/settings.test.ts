@@ -34,6 +34,7 @@ describe('an app’s settings', () => {
     ['background.dark', {background: {light: '#ffffff', dark: 'black'}}],
     ['oldest.ios', {oldest: {ios: '18', android: 26}}],
     ['oldest.ios', {oldest: {ios: '14.0', android: 26}}],
+    ['oldest.ios', {oldest: {ios: '17.0', android: 26}, signsIn: true}],
     ['oldest.android', {oldest: {ios: '18.0', android: 24}}],
     ['reasons.location', {reasons: {location: 'Location'}}],
     ['reasons.location', {reasons: {location: ''}}],

@@ -26,6 +26,8 @@ export type PhoneApp = {
   turns: boolean;
   /** One entry for each permission it needs, and none for the rest: the shell leaves out what isn't here. */
   reasons: Reasons;
+  /** Whether people sign in on an iPhone, in the phone's own browser: `signIn` in phone.ts. */
+  signsIn?: boolean;
 };
 
 /** The app's name to both stores, which can never change once it is out. */
@@ -54,6 +56,7 @@ export function problemsIn(app: PhoneApp): string[] {
   }
   need(/^\d{2}\.\d$/.test(app.oldest.ios) && Number(app.oldest.ios) >= 15, `oldest.ios: 15.0 or later, not "${app.oldest.ios}"`);
   need(Number.isInteger(app.oldest.android) && app.oldest.android >= 26, `oldest.android: an API level of 26 (Android 8) or later, not ${app.oldest.android}`);
+  need(!app.signsIn || Number(app.oldest.ios) >= 17.4, `oldest.ios: 17.4 or later to sign in, not "${app.oldest.ios}"`);
   for (const [what, reason] of Object.entries(app.reasons)) {
     need(/^[A-Z][^]{19,}\.$/.test(reason), `reasons.${what}: a whole sentence a person can decide on, not "${reason}"`);
   }

@@ -22,6 +22,7 @@ const app: PhoneApp = {
   oldest: {ios: '18.0', android: 26},
   turns: true,
   reasons: {location: 'Example shows where you & your friends stand.'},
+  signsIn: true,
 };
 
 const folder = mkdtempSync(join(tmpdir(), 'phone-shell-'));
@@ -59,18 +60,19 @@ describe('the iPhone project', () => {
     expect(read('App/SceneDelegate.swift')).toContain('PageViewController()');
     expect(read('App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png')).toBe('the icon');
     expect(read('App/public/about/index.html')).toMatch(/<html data-phone="ios">.*About/);
-    expect(read('App/App.entitlements')).toContain('<string>applinks:example.hubnx.com</string>');
+    expect(read('App/App.entitlements').match(/<string>.*:.*(?=<)/g)).toEqual(['<string>applinks:example.hubnx.com', '<string>webcredentials:example.hubnx.com']);
     expect(project.match(/CODE_SIGN_ENTITLEMENTS = App\/App\.entitlements;/g)).toHaveLength(2);
     expect(project.split('\n').filter(line => line.includes('Position.swift'))).toHaveLength(4);
     expect(read('App/Position.swift')).toContain('class PositionPlugin');
-    expect(project.split('\n').filter(line => line.includes('Request.swift'))).toHaveLength(4);
-    expect(JSON.parse(read('App/capacitor.config.json'))).toMatchObject({appId: 'com.hubnx.example', appendUserAgent: 'com.hubnx.example/2.3.4', packageClassList: ['RequestPlugin', 'PositionPlugin']});
+    for (const file of ['Request.swift', 'SignIn.swift']) expect(project.split('\n').filter(line => line.includes(file))).toHaveLength(4);
+    expect(JSON.parse(read('App/capacitor.config.json'))).toMatchObject({appId: 'com.hubnx.example', appendUserAgent: 'com.hubnx.example/2.3.4', packageClassList: ['RequestPlugin', 'PositionPlugin', 'SignInPlugin'], plugins: {CapacitorCookies: {disabled: true}, CapacitorHttp: {disabled: true}}});
   });
 
   it('asks for nothing an app gives no reason for, and has none of its code', () => {
-    const read = made({...app, reasons: {}}, 'plain');
+    const read = made({...app, reasons: {}, signsIn: false}, 'plain');
     expect(read('App/Info.plist')).not.toContain('UsageDescription');
-    expect(read('App.xcodeproj/project.pbxproj')).not.toContain('Position');
+    expect(read('App.xcodeproj/project.pbxproj')).not.toMatch(/Position|SignIn/);
+    expect(read('App/App.entitlements')).not.toContain('webcredentials');
     expect(JSON.parse(read('App/capacitor.config.json'))).toMatchObject({packageClassList: ['RequestPlugin']});
   });
 
