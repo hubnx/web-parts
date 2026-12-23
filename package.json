@@ -25,7 +25,7 @@
   },
   "scripts": {
     "test": "vitest run --testTimeout 20000 --hookTimeout 20000 --maxWorkers 6",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p phone"
   },
   "peerDependencies": {
     "modern-screenshot": "4.7.0"

@@ -1,0 +1,24 @@
+{
+  "name": "@hubnx/phone",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The shell Hub Nexus's apps share on iPhone, iPad and Android: an app gives its settings and its built web files. Made on Capacitor.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hubnx/web-parts.git",
+    "directory": "phone"
+  },
+  "exports": {
+    "./settings": "./settings.ts"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.7.1",
+    "@capacitor/core": "8.7.1",
+    "@capacitor/ios": "8.7.1"
+  },
+  "optionalDependencies": {
+    "@capacitor/cli": "8.7.1"
+  }
+}

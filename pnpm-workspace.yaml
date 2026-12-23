@@ -1,3 +1,6 @@
 # A new version of any package waits a week: a stolen one is usually found and pulled within days. A security fix
 # that can't wait goes in minimumReleaseAgeExclude, with its reason.
 minimumReleaseAge: 10080
+# The phone shell is a package of its own, so that only an app with a phone version installs Capacitor.
+packages:
+  - phone

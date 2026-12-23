@@ -1,0 +1,61 @@
+// What an app tells the shell. One file in the app's repository, `phone.config.ts`, gives a `PhoneApp`; everything else
+// about its iPhone and Android projects is worked out from it, fresh, at each build.
+
+/** The permissions the shell can ask for, each with its reason: the words the phone shows beside its question. */
+export type Reasons = {
+  /** Where the person is, while the app is open. */
+  location?: string;
+};
+
+export type PhoneApp = {
+  /** The app's one word, as in its address: `globe` gives com.hubnx.globe and https://globe.hubnx.com. */
+  slug: string;
+  /** The name under the icon. */
+  name: string;
+  /** The version people see, `1.0.0`. The build's own number is the count of commits it was made from. */
+  version: string;
+  /** The command that makes the web files, and the folder it leaves them in. */
+  web: {command: string; folder: string};
+  /** A square PNG, 1024 pixels wide, with no transparency: each phone rounds it itself. */
+  icon: string;
+  /** The page's own background in each theme, shown while the page opens: `#rrggbb`. */
+  background: {light: string; dark: string};
+  /** The oldest systems it runs on: iOS as `18.0`, Android as its API level. */
+  oldest: {ios: string; android: number};
+  /** Whether it turns with the phone. On a tablet it always does. */
+  turns: boolean;
+  /** One entry for each permission it needs, and none for the rest: the shell leaves out what isn't here. */
+  reasons: Reasons;
+};
+
+/** The app's name to both stores, which can never change once it is out. */
+export const appId = (app: PhoneApp): string => `com.hubnx.${app.slug}`;
+
+/** The site the app's pages are from, whose links it opens. */
+export const siteHost = (app: PhoneApp): string => `${app.slug}.hubnx.com`;
+
+/** An iPhone shows about this many letters under an icon. */
+const NameAtMost = 13;
+
+/** Everything wrong with an app's settings, each in words, or an empty list. */
+export function problemsIn(app: PhoneApp): string[] {
+  const problems: string[] = [];
+  const need = (right: boolean, words: string) => {
+    if (!right) problems.push(words);
+  };
+  need(/^[a-z][a-z0-9]{1,29}$/.test(app.slug), `slug: one word in small letters, not "${app.slug}"`);
+  need(app.name.length > 1 && app.name.length <= NameAtMost, `name: at most ${NameAtMost} letters fit under an icon, "${app.name}" has ${app.name.length}`);
+  need(/^[\p{L}\p{N}]([\p{L}\p{N} .'-]*[\p{L}\p{N}])?$/u.test(app.name), `name: letters, numbers and spaces, not "${app.name}"`);
+  need(/^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}$/.test(app.version), `version: three numbers such as 1.0.0, not "${app.version}"`);
+  need(app.web.command.trim() !== '', 'web.command: the command that makes the web files');
+  need(/^(?!\/|local\/phone)(?!.*\.\.)[\w./-]+$/.test(app.web.folder), `web.folder: a folder inside the app's own and not in local/phone, which each build makes anew, not "${app.web.folder}"`);
+  for (const [theme, colour] of Object.entries(app.background)) {
+    need(/^#[0-9a-f]{6}$/i.test(colour), `background.${theme}: a colour such as #ffffff, not "${colour}"`);
+  }
+  need(/^\d{2}\.\d$/.test(app.oldest.ios) && Number(app.oldest.ios) >= 15, `oldest.ios: 15.0 or later, not "${app.oldest.ios}"`);
+  need(Number.isInteger(app.oldest.android) && app.oldest.android >= 26, `oldest.android: an API level of 26 (Android 8) or later, not ${app.oldest.android}`);
+  for (const [what, reason] of Object.entries(app.reasons)) {
+    need(/^[A-Z][^]{19,}\.$/.test(reason), `reasons.${what}: a whole sentence a person can decide on, not "${reason}"`);
+  }
+  return problems;
+}

@@ -1,0 +1,49 @@
+import {describe, expect, it} from 'vitest';
+import {appId, problemsIn, type PhoneApp} from './settings.ts';
+
+const right: PhoneApp = {
+  slug: 'example',
+  name: 'Example',
+  version: '1.0.0',
+  web: {command: 'pnpm build', folder: 'dist'},
+  icon: 'phone/icon.png',
+  background: {light: '#ffffff', dark: '#101418'},
+  oldest: {ios: '18.0', android: 26},
+  turns: true,
+  reasons: {location: 'Example shows where you stand on its map.'},
+};
+
+describe('an app’s settings', () => {
+  it('pass when they are right, and name the app to the stores', () => {
+    expect(problemsIn(right)).toEqual([]);
+    expect(appId(right)).toBe('com.hubnx.example');
+  });
+
+  it.each<[string, Partial<PhoneApp>]>([
+    ['slug', {slug: 'Example app'}],
+    ['slug', {slug: '1example'}],
+    ['name', {name: 'A name too long for an icon'}],
+    ['name', {name: ' Example'}],
+    ['name', {name: '$1 & more'}],
+    ['version', {version: '1.0'}],
+    ['version', {version: '1.0.01'}],
+    ['web.command', {web: {command: ' ', folder: 'dist'}}],
+    ['web.folder', {web: {command: 'pnpm build', folder: '../elsewhere'}}],
+    ['web.folder', {web: {command: 'pnpm build', folder: '/elsewhere'}}],
+    ['web.folder', {web: {command: 'pnpm build', folder: 'local/phone/ios/www'}}],
+    ['background.dark', {background: {light: '#ffffff', dark: 'black'}}],
+    ['oldest.ios', {oldest: {ios: '18', android: 26}}],
+    ['oldest.ios', {oldest: {ios: '14.0', android: 26}}],
+    ['oldest.android', {oldest: {ios: '18.0', android: 24}}],
+    ['reasons.location', {reasons: {location: 'Location'}}],
+    ['reasons.location', {reasons: {location: ''}}],
+  ])('are refused, by name, for a wrong %s: %o', (name, wrong) => {
+    const problems = problemsIn({...right, ...wrong});
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(new RegExp(`^${name}: `));
+  });
+
+  it('are refused for every fault at once', () => {
+    expect(problemsIn({...right, slug: '', version: 'one'})).toHaveLength(2);
+  });
+});

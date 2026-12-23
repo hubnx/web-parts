@@ -1,0 +1,58 @@
+// What each page of the site gets on its way into the app, and never on the site: the mark that tells its styles and
+// scripts where they are, the whole of the screen, and the edges the phone keeps for its clock and its home bar.
+
+import {existsSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+
+export type Phone = 'ios' | 'android';
+
+/** A file beside the pages, since a page may forbid styles written into it. */
+const EdgesFile = 'phone-edges.css';
+/** Android's older web views give their own edges wrong, so there Capacitor says them in a variable, which goes first. */
+const Edges = `:root {
+${['top', 'right', 'bottom', 'left'].map(side => `  --edge-${side}: var(--safe-area-inset-${side}, env(safe-area-inset-${side}, 0px));`).join('\n')}
+}
+`;
+/** Names the app's own parts have at the top of the web files. Capacitor takes a site's own away without a word. */
+const Taken = [EdgesFile, 'plugins', 'cordova.js', 'cordova_plugins.js'];
+
+/** The tags a page is dressed by. A comment, a script or a style may hold words that look like one, and is passed over whole. */
+const Tags = /<!--[^]*?-->|<(script|style)\b[^]*?<\/\1\s*>|<(html|meta)((?:\s(?:"[^"]*"|'[^']*'|[^'">])*)?)>/gi;
+const NamesViewport = /\sname\s*=\s*(["']?)viewport\1(?=[\s/]|$)/i;
+const Content = /(\scontent\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
+
+/** The viewport's settings, taking the whole screen whatever they said of it before. */
+const wholeScreen = (settings: string) =>
+  [...settings.split(/[,;]/).map(setting => setting.trim()).filter(setting => setting && !/^viewport-fit\b/i.test(setting)), 'viewport-fit=cover'].join(', ');
+
+/** One page, dressed for the app. Text that is no page (a search engine's proof, say) stays as it is. */
+export function dressed(name: string, page: string, phone: Phone): string {
+  let [marked, fitted] = [false, false];
+  const ready = page.replace(Tags, (tag: string, _: unknown, kind: string | undefined, attributes = '') => {
+    if (kind?.toLowerCase() === 'html') {
+      marked = true;
+      return `<html data-phone="${phone}"${attributes}>`;
+    }
+    if (!NamesViewport.test(attributes) || !Content.test(attributes)) return tag;
+    const link = fitted ? '' : `<link rel="stylesheet" href="/${EdgesFile}">`;
+    fitted = true;
+    return `${link}<meta${attributes.replace(Content, (_: string, before: string, ...values: string[]) => `${before}"${wholeScreen(values.slice(0, 3).find(value => value !== undefined)!)}"`)}>`;
+  });
+  if (!marked && !fitted && !/<!doctype html/i.test(page)) return page;
+  if (!marked) throw new Error(`${name}: a page needs its <html> tag`);
+  if (!fitted) throw new Error(`${name}: a page needs <meta name="viewport" content="width=device-width, initial-scale=1">`);
+  return ready;
+}
+
+/** Dresses every page in a folder of web files. */
+export function dressPages(web: string, phone: Phone): void {
+  for (const name of Taken) if (existsSync(join(web, name))) throw new Error(`${name}: a part of the phone app has this name, so a web file can't`);
+  writeFileSync(join(web, EdgesFile), Edges);
+  for (const name of readdirSync(web, {recursive: true, encoding: 'utf8'})) {
+    if (!name.endsWith('.html')) continue;
+    const page = readFileSync(join(web, name), 'utf8');
+    const ready = dressed(name, page, phone);
+    if (ready !== page) writeFileSync(join(web, name), ready);
+    else if (name === 'index.html') throw new Error('index.html: the first page needs an <html> tag');
+  }
+}
