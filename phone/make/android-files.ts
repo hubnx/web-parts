@@ -1,6 +1,6 @@
 // The files of an Android project, from Capacitor's template and an app's settings. Text in, text out.
 
-import {appId, siteHost, type PhoneApp} from '../settings.ts';
+import {appId, FileKinds, siteHost, type PhoneApp} from '../settings.ts';
 import {change} from './edit.ts';
 
 /** Capacitor's settings for the app on Android. */
@@ -27,6 +27,13 @@ const links = (host: string) => `
                 <data android:scheme="https" android:host="${host}" />
             </intent-filter>
 `;
+/** *Open with*, for which the other app gives an address of its own, and *Share*. */
+const files = (kinds: readonly string[]) => ['VIEW', 'SEND'].map(does => `
+            <intent-filter>
+                <action android:name="android.intent.action.${does}" />
+                <category android:name="android.intent.category.DEFAULT" />
+${does === 'VIEW' ? '                <data android:scheme="content" />\n' : ''}${kinds.map(kind => `                <data android:mimeType="${kind}" />\n`).join('')}            </intent-filter>
+`).join('');
 const Internet = '    <uses-permission android:name="android.permission.INTERNET" />\n';
 /** Roughly and exactly: Android wants both named, and lets the person choose. A tablet without GPS may have the app too. */
 const Location = `    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -38,7 +45,7 @@ export function androidManifest(template: string, app: PhoneApp): string {
   const file = 'AndroidManifest.xml';
   let manifest = change(file, template, 'android:name=".MainActivity"', 'android:name=".PageActivity"');
   manifest = change(file, manifest, '        android:roundIcon="@mipmap/ic_launcher_round"\n', '');
-  manifest = change(file, manifest, Launcher, `${Launcher}${links(siteHost(app))}`);
+  manifest = change(file, manifest, Launcher, `${Launcher}${links(siteHost(app))}${app.opens?.length ? files(app.opens.map(kind => FileKinds[kind].android)) : ''}`);
   return change(file, manifest, Internet, `${Internet}${app.reasons.location ? Location : ''}`);
 }
 

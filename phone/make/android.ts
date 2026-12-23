@@ -56,7 +56,8 @@ export function makeAndroidProject(making: Making): string {
   const java = join(main, 'java');
   rmSync(java, {recursive: true});
   cpSync(shellFile('android'), join(java, 'com', 'hubnx', 'phone'), {recursive: true});
-  writeFileSync(join(main, 'assets', 'capacitor.plugins.json'), JSON.stringify([{pkg: '@hubnx/phone', classpath: 'com.hubnx.phone.SharingPlugin'}]));
+  const parts = ['Sharing', ...(app.opens?.length ? ['Opening'] : [])];
+  writeFileSync(join(main, 'assets', 'capacitor.plugins.json'), JSON.stringify(parts.map(part => ({pkg: '@hubnx/phone', classpath: `com.hubnx.phone.${part}Plugin`}))));
 
   const pages = join(main, 'assets', 'public');
   // Its name says which build this is, so that an app built from any other project isn't taken for this one's.

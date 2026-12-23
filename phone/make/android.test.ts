@@ -22,6 +22,7 @@ const app: PhoneApp = {
   oldest: {ios: '18.0', android: 28},
   turns: false,
   reasons: {location: 'Example shows where you stand.'},
+  opens: ['pdf', 'image'],
 };
 const pages = {
   'index.html': '<!doctype html><html><head><meta name="viewport" content="width=device-width"></head></html>',
@@ -67,7 +68,11 @@ describe('the Android project', () => {
     expect(manifest).toContain('android:authorities="${applicationId}.fileprovider"');
     expect(read('app/src/main/res/xml/file_paths.xml')).toMatch(/<cache-path [^>]*path="\."/);
     expect(JSON.parse(read('app/src/main/assets/capacitor.config.json'))).toMatchObject({appId: 'com.hubnx.example', appendUserAgent: 'com.hubnx.example/2.3.4', server: {hostname: 'example.hubnx.com'}, plugins: {SystemBars: {insetsHandling: 'css'}, CapacitorCookies: {disabled: true}, CapacitorHttp: {disabled: true}}});
-    expect(read('app/src/main/assets/capacitor.plugins.json')).toContain('com.hubnx.phone.SharingPlugin');
+    expect(JSON.parse(read('app/src/main/assets/capacitor.plugins.json')).map(({classpath}: {classpath: string}) => classpath)).toEqual(['com.hubnx.phone.SharingPlugin', 'com.hubnx.phone.OpeningPlugin']);
+    const kinds = String.raw`<data android:mimeType="application/pdf" />\s*<data android:mimeType="image/\*" />\s*</intent-filter>`;
+    expect(manifest).toMatch(new RegExp(String.raw`action.VIEW" />\s*<category android:name="android.intent.category.DEFAULT" />\s*<data android:scheme="content" />\s*${kinds}`));
+    expect(manifest).toMatch(new RegExp(String.raw`action.SEND" />\s*<category android:name="android.intent.category.DEFAULT" />\s*${kinds}`));
+    if (process.platform === 'darwin') execFileSync('xmllint', ['--noout', '-'], {input: manifest});
     expect(read('app/src/main/java/com/hubnx/phone/PageActivity.java')).toContain('class PageActivity');
 
     // All that Gradle needs is in the folder, with no way back to the packages it came from.
@@ -87,7 +92,9 @@ describe('the Android project', () => {
   });
 
   it('asks for nothing an app gives no reason for', () => {
-    expect(made({...app, reasons: {}}, 'plain').read('app/src/main/AndroidManifest.xml')).not.toContain('LOCATION');
+    const {read} = made({...app, reasons: {}, opens: []}, 'plain');
+    expect(read('app/src/main/AndroidManifest.xml')).not.toMatch(/LOCATION|mimeType/);
+    expect(read('app/src/main/assets/capacitor.plugins.json')).not.toContain('Opening');
   });
 
   it('leaves with every web file empty, and gets them back once it is built', () => {

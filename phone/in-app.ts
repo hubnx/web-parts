@@ -43,6 +43,26 @@ export async function share({files = [], ...words}: Shared): Promise<void> {
 
 export const save = async (file: File): Promise<boolean> => (await Sharing.save({id: await hand(file), type: typeOf(file)})).saved;
 
+/** The phone's side, apple/Opening.swift and android/OpeningPlugin.java: a copy of the file, which goes once it is read. */
+const Opening = registerPlugin<{
+  addListener(event: 'file', heard: (file: {url: string; name: string; type: string}) => void): Promise<unknown>;
+  done(file: {url: string}): Promise<void>;
+}>('Opening');
+
+export async function onOpened(heard: (file: Promise<File>) => void): Promise<void> {
+  const read = async ({url, name, type}: {url: string; name: string; type: string}) => {
+    try {
+      const answer = await fetch(Capacitor.convertFileSrc(url));
+      // Not `ok`: Capacitor answers for films and sounds on an iPhone without a status, which reads as 0.
+      if (answer.status >= 400) throw new Error(`the phone could not read ${name}`);
+      return new File([await answer.blob()], name, {type});
+    } finally {
+      await Opening.done({url});
+    }
+  };
+  await nowAndOnReturn(() => Opening.addListener('file', file => heard(read(file))));
+}
+
 /** The iPhone's side, apple/Notices.swift. It answers `ask` with nothing when the person said no. */
 const Notices = registerPlugin<{state(): Promise<{state: NoticesState}>; ask(): Promise<{address: string} | undefined>}>('Notices');
 export const noticesState = async (): Promise<NoticesState> => (await Notices.state()).state;

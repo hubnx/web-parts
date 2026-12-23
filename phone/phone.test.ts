@@ -8,8 +8,10 @@ let answer: object | undefined | Promise<object> = {};
 vi.mock('@capacitor/core', () => ({
   Capacitor: {
     isPluginAvailable: (name: string) => name === 'Position',
+    getPlatform: () => document.documentElement.dataset.phone,
+    convertFileSrc: (url: string) => url.replace('file://', 'capacitor://localhost/_capacitor_file_'),
   },
-  registerPlugin: (name: string) => new Proxy({}, {get: (_, method) => async (options: unknown) => (asked.push([`${name}.${String(method)}`, options]), answer)}),
+  registerPlugin: (name: string) => new Proxy({}, {get: (_, method) => async (options: unknown, heard = options) => (asked.push([`${name}.${String(method)}`, heard]), answer)}),
 }));
 
 // Every page has it, and Node hasn't. No stub, since the app's half may load after a short test has ended.
@@ -120,6 +122,53 @@ describe('saving a file', () => {
       expect(await save(file)).toBe(saved);
     }
     expect(ofSharing()[2]).toEqual(['Sharing.save', {id: 'one', type: 'application/pdf'}]);
+  });
+});
+
+describe('a file opened from another app', () => {
+  const heardBy = async (mark: string) => {
+    const {onOpened} = await onPage(mark);
+    const files: Promise<File>[] = [];
+    await onOpened(file => files.push(file));
+    const [, listen] = asked.findLast(([name]) => name === 'Opening.addListener')!;
+    return {files, open: listen as unknown as (file: object) => void};
+  };
+  const opened = {url: 'file:///Inbox/a%20form.pdf', name: 'a form.pdf', type: 'application/pdf'};
+  const copiesGone = () => asked.filter(([name]) => name === 'Opening.done').map(([, options]) => options);
+
+  it.each(['android', 'ios'])('reaches the page whole, and the phone’s copy of it goes (%s)', async mark => {
+    // An iPhone app's films and sounds come without a status.
+    const fetched = vi.fn(async () => mark === 'ios' ? Object.defineProperties(new Response('the form'), {status: {value: 0}, ok: {value: false}}) : new Response('the form'));
+    vi.stubGlobal('fetch', fetched);
+    const {files, open} = await heardBy(mark);
+    open(opened);
+    const file = await files[0]!;
+    expect([file.name, file.type, await file.text()]).toEqual(['a form.pdf', 'application/pdf', 'the form']);
+    expect(fetched).toHaveBeenCalledWith('capacitor://localhost/_capacitor_file_/Inbox/a%20form.pdf');
+    expect(copiesGone()).toEqual([{url: opened.url}]);
+  });
+
+  it('tells the page when the phone can’t read it, and leaves no copy then either', async () => {
+    vi.stubGlobal('fetch', async () => new Response('', {status: 404}));
+    const {files, open} = await heardBy('android');
+    open(opened);
+    await expect(files[0]).rejects.toThrow('could not read a form.pdf');
+    expect(copiesGone()).toEqual([{url: opened.url}]);
+  });
+
+  it('is still heard on a page somebody swiped back to', async () => {
+    const shown: ((event: {persisted: boolean}) => void)[] = [];
+    vi.stubGlobal('addEventListener', (_: string, does: (typeof shown)[number]) => shown.push(does));
+    await heardBy('ios');
+    const listening = () => asked.filter(([name]) => name === 'Opening.addListener').length;
+    expect(listening()).toBe(1);
+    shown.forEach(does => does({persisted: true}));
+    expect(listening()).toBe(2);
+  });
+
+  it('never comes in a browser', async () => {
+    await (await onPage(undefined)).onOpened(() => {});
+    expect(asked).toEqual([]);
   });
 });
 

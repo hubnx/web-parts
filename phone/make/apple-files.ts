@@ -1,6 +1,6 @@
 // The files of an iPhone project, from Capacitor's template and an app's settings. Text in, text out.
 
-import {appId, siteHost, type PhoneApp, type Reasons} from '../settings.ts';
+import {appId, FileKinds, siteHost, type PhoneApp, type Reasons} from '../settings.ts';
 import {change, xmlText} from './edit.ts';
 
 /** Capacitor's settings for the app on an iPhone or iPad. */
@@ -31,6 +31,20 @@ const PhoneStaysUpright = `	<key>UISupportedInterfaceOrientations</key>
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>`;
 
+const documentTypes = (kinds: readonly string[]) => `<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Files</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+${kinds.map(kind => `\t\t\t\t<string>${kind}</string>\n`).join('')}\t\t\t</array>
+		</dict>
+	</array>`;
+
 /** What Apple calls each permission's reason. */
 const ReasonKeys = {
   location: 'NSLocationWhenInUseUsageDescription',
@@ -45,6 +59,8 @@ export function applePlist(template: string, app: PhoneApp): string {
     // Only the system's own encryption, which Apple asks no papers for.
     ITSAppUsesNonExemptEncryption: '<false/>',
     ...Object.fromEntries(Object.entries(app.reasons).map(([what, reason]) => [ReasonKeys[what as keyof Reasons], `<string>${xmlText(reason)}</string>`])),
+    // The app gets a copy of its own: `Alternate` leaves the kind's own app the first choice.
+    ...(app.opens?.length && {CFBundleDocumentTypes: documentTypes(app.opens.map(kind => FileKinds[kind].apple)), LSSupportsOpeningDocumentsInPlace: '<false/>'}),
   };
   let plist = change(file, template, '<string>armv7</string>', '<string>arm64</string>');
   if (!app.turns) plist = change(file, plist, PhoneTurns, PhoneStaysUpright);

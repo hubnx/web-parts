@@ -14,6 +14,14 @@ export type Reasons = {
   microphone?: string;
 };
 
+/** A kind of file, by what each phone calls it. */
+export const FileKinds = {
+  pdf: {apple: 'com.adobe.pdf', android: 'application/pdf'},
+  image: {apple: 'public.image', android: 'image/*'},
+  video: {apple: 'public.movie', android: 'video/*'},
+  audio: {apple: 'public.audio', android: 'audio/*'},
+} as const;
+
 export type PhoneApp = {
   /** The app's one word, as in its address: `globe` gives com.hubnx.globe and https://globe.hubnx.com. */
   slug: string;
@@ -37,6 +45,8 @@ export type PhoneApp = {
   signsIn?: boolean;
   /** Whether it sends an iPhone notices, by Apple's own way (`notices` in phone.ts). An Android app made here has none. */
   notices?: boolean;
+  /** The kinds of file people open with it from other apps: `onOpened` in phone.ts hears each. */
+  opens?: readonly (keyof typeof FileKinds)[];
 };
 
 /** The app's name to both stores, which can never change once it is out. */
@@ -69,5 +79,6 @@ export function problemsIn(app: PhoneApp): string[] {
   for (const [what, reason] of Object.entries(app.reasons)) {
     need(/^\p{L}[^]{19,}\.$/u.test(reason), `reasons.${what}: a whole sentence a person can decide on, not "${reason}"`);
   }
+  for (const kind of app.opens ?? []) need(Object.hasOwn(FileKinds, kind), `opens: ${Object.keys(FileKinds).join(', ')}, not "${kind}"`);
   return problems;
 }

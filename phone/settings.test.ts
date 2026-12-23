@@ -41,6 +41,7 @@ describe('an app’s settings', () => {
     ['oldest.android', {oldest: {ios: '18.0', android: 24}}],
     ['reasons.location', {reasons: {location: 'Location'}}],
     ['reasons.location', {reasons: {location: ''}}],
+    ['opens', {opens: ['word' as 'pdf']}],
   ])('are refused, by name, for a wrong %s: %o', (name, wrong) => {
     const problems = problemsIn({...right, ...wrong});
     expect(problems).toHaveLength(1);

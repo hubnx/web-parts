@@ -42,6 +42,14 @@ export async function save(file: File): Promise<boolean> {
   return true;
 }
 
+/**
+ * Hears each file a person opens with this app from another one, the one that started it too, for the kinds its settings name
+ * (`opens`). The promise fails when the phone can't read it. A browser never calls this back.
+ */
+export async function onOpened(heard: (file: Promise<File>) => void): Promise<void> {
+  await (await inApp)?.onOpened(heard);
+}
+
 /** Whether this person's notices may come: not asked yet, yes, or no, which only the phone's own settings change. */
 export type NoticesState = 'ask' | 'on' | 'off';
 

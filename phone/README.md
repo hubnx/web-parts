@@ -79,13 +79,14 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
 [data-phone] .header { padding-top: var(--edge-top, 0px); } /* and --edge-right, --edge-bottom, --edge-left */
 ```
 
-`import {notices, phone, phoneFetch, save, share, signIn} from '@hubnx/phone'`:
+`import {notices, onOpened, phone, phoneFetch, save, share, signIn} from '@hubnx/phone'`:
 
 | | In the app | In a browser |
 |---|---|---|
 | `phone` | `'ios'` or `'android'` | `null` |
 | `share({title, text, url, files})` | The phone's share sheet | The browser's own; `false` where there is none for these, for a Copy or a Save button to take over |
 | `save(file)` | Android: a picture, film or sound goes to its library, anything else where the person says. iPhone: the share sheet, with Photos and Files in it. `false` when they closed it | A download |
+| `onOpened(heard)` | Hears each file a person opens with the app from another one, as a promise of it, for the kinds the settings name: `opens: ['pdf', 'image', 'video', 'audio']` | Never calls back |
 | `notices` | On an iPhone `state()` and `address()`, for its notices (below); on Android `null`: no web view there has any, so an app that lives by them is better one of Google's Trusted Web Activities, whose pages Chrome draws | `null`: the web's own push does it |
 | `phoneFetch(address, options)` | On an iPhone, sent by the phone itself: `/api/me` to the app's own site, with its cookies; to any other site without | `fetch` |
 | `signIn(start, end)` | On an iPhone, in the phone's own browser over the app (below); `false` when they closed it. None on Android yet | The page goes to `start` |

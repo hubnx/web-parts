@@ -31,6 +31,8 @@ public final class PageActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         if (!getResources().getBoolean(R.bool.turns)) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        // Made anew, as when the letters' size changes or the phone had ended it to save memory: a file that started it was read then.
+        if (savedInstanceState != null) getIntent().addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY);
         super.onCreate(savedInstanceState);
     }
 

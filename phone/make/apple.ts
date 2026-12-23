@@ -21,7 +21,7 @@ export function xcodeFolder(): string {
 /** Makes the project afresh and returns its folder. */
 export function makeAppleProject(making: Making): string {
   const {app, folder, build} = making;
-  const parts = [...Always, ...(Object.keys(PartFor) as (keyof typeof PartFor)[]).filter(what => app.reasons[what]).map(what => PartFor[what]), ...(app.signsIn ? ['SignIn'] : []), ...(app.notices ? ['Notices'] : [])];
+  const parts = [...Always, ...(Object.keys(PartFor) as (keyof typeof PartFor)[]).filter(what => app.reasons[what]).map(what => PartFor[what]), ...(app.signsIn ? ['SignIn'] : []), ...(app.notices ? ['Notices'] : []), ...(app.opens?.length ? ['Opening'] : [])];
   const work = startProject(making, 'ios', appleConfig(app), ['--packagemanager', 'SPM']);
   const project = join(work, 'ios', 'App');
   const inApp = (name: string) => join(project, 'App', name);
