@@ -95,6 +95,8 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
 - **The phone's clock and battery follow the page's look**, light over a dark one and dark over a light one. A page says its look in
   `color-scheme`, as its fields and scroll bars need anyway: `light dark` on `<html>` when it follows the phone, `dark` or `light`
   alone while a button of the app's own chose. So keep that look's colour behind the clock.
+- **Name no other phone in an iPhone app**: Apple's App Store rule 2.3.10 is against it. A licenses page made by web-parts'
+  `licenses.ts` leaves out there what the Android app alone carries; the rest of your pages' words are yours to check.
 - **An iPhone's page is at `capacitor://localhost`**, so a server that answers only its own site's pages refuses it: ask with
   `phoneFetch`, and for what the server answers alone: in the place of `window.fetch` it would ask the site for the app's own files
   too. Android's pages keep the site's address, which has a price: `/api/me` there is asked of the app's own files, never of the

@@ -24,6 +24,12 @@ const Tags = /<!--[^]*?-->|<(script|style)\b[^]*?<\/\1\s*>|<(html|meta)((?:\s(?:
 const NamesViewport = /\sname\s*=\s*(["']?)viewport\1(?=[\s/]|$)/i;
 const Content = /(\scontent\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
 
+/**
+ * What a licenses page (../../licenses.ts) says of parts an Android app alone has: its own package, and the rows of NOTICES.md
+ * that say so. An iPhone app has none of them, and Apple wants no other phone named in one (App Store rule 2.3.10).
+ */
+const AndroidAlone = /<li><details><summary><strong>@capacitor\/android<\/strong>[^]*?<\/details><\/li>\n?|^\|.*\| Android apps \|\n/gm;
+
 /** The viewport's settings, taking the whole screen whatever they said of it before. */
 const wholeScreen = (settings: string) =>
   [...settings.split(/[,;]/).map(setting => setting.trim()).filter(setting => setting && !/^viewport-fit\b/i.test(setting)), 'viewport-fit=cover'].join(', ');
@@ -31,7 +37,7 @@ const wholeScreen = (settings: string) =>
 /** One page, dressed for the app. Text that is no page (a search engine's proof, say) stays as it is. */
 export function dressed(name: string, page: string, phone: Phone): string {
   let [marked, fitted] = [false, false];
-  const ready = page.replace(Tags, (tag: string, _: unknown, kind: string | undefined, attributes = '') => {
+  const ready = (phone === 'ios' ? page.replace(AndroidAlone, '') : page).replace(Tags, (tag: string, _: unknown, kind: string | undefined, attributes = '') => {
     if (kind?.toLowerCase() === 'html') {
       marked = true;
       return `<html data-phone="${phone}"${attributes}>`;

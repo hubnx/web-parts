@@ -19,8 +19,9 @@
   let told;
   function tell() {
     const dark = isDark();
-    // `DEFAULT` is the phone's own look, which an iPhone fits to what is behind it by itself.
-    const style = dark === theme.matches ? 'DEFAULT' : dark ? 'DARK' : 'LIGHT';
+    // `DEFAULT` is the phone's own look. An iPhone (26.2) fits that to what is behind the clock, and can stay at white on a light
+    // page that came after a dimmed one, so it is always told which.
+    const style = page.dataset.phone === 'android' && dark === theme.matches ? 'DEFAULT' : dark ? 'DARK' : 'LIGHT';
     if (style !== told) window.Capacitor.nativePromise('SystemBars', 'setStyle', {style: (told = style)});
   }
 

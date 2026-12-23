@@ -6,7 +6,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {afterAll, expect, it} from 'vitest';
-import {shippedPackages} from '../licenses.ts';
+import {renderLicenses, shippedPackages} from '../licenses.ts';
+import {dressed} from './make/pages.ts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const app = mkdtempSync(join(tmpdir(), 'phone-licenses-'));
@@ -23,6 +24,17 @@ it('has its own license beside it, and the notices of what comes with Capacitor'
   expect(readFileSync(join(here, 'LICENSE'), 'utf8')).toBe(readFileSync(join(here, '..', 'LICENSE'), 'utf8'));
   const notices = readFileSync(join(here, 'NOTICES.md'), 'utf8');
   for (const words of ['Apache Cordova', 'AndroidX', 'END OF TERMS AND CONDITIONS']) expect(notices).toContain(words);
+});
+
+it('says on an iPhone nothing of what an Android app alone has', () => {
+  const listed = shippedPackages([join(app, 'node_modules/@hubnx/phone/phone.ts')], {buildFolder: app});
+  const own = {name: '@hubnx/phone', license: 'MIT', text: readFileSync(join(here, 'NOTICES.md'), 'utf8')};
+  const page = `<!doctype html><html><meta name="viewport" content="width=device-width">${renderLicenses(listed, [own])}</html>`;
+  const [iPhone, android] = [dressed('licenses/index.html', page, 'ios'), dressed('licenses/index.html', page, 'android')];
+  expect(iPhone).not.toMatch(/android/i);
+  for (const words of ['@capacitor/ios', '@capacitor/core', 'tslib', '@hubnx/phone', '| Every app |', 'END OF TERMS AND CONDITIONS']) expect(iPhone).toContain(words);
+  expect(iPhone.match(/<li>/g)).toHaveLength(listed.length);
+  for (const words of ['@capacitor/android', 'AndroidX', 'JetBrains', 'ListenableFuture', 'JSpecify']) expect(android).toContain(words);
 });
 
 it('says them of an app alone: a site that has web-parts carries none of it', () => {

@@ -25,14 +25,18 @@ function madeUpPage(page: Page) {
 }
 
 it.each([
-  ['both looks', {scheme: 'light dark'}, 'DEFAULT', 'DEFAULT'],
-  ['both looks, said in a tag', {scheme: 'normal', meta: 'light dark'}, 'DEFAULT', 'DEFAULT'],
-  ['its own dark one', {scheme: 'dark'}, 'DARK', 'DEFAULT'],
-  ['its own light one', {scheme: 'only light'}, 'DEFAULT', 'LIGHT'],
-  ['nothing to say of it', {scheme: 'normal'}, 'DEFAULT', 'LIGHT'],
+  ['both looks', {scheme: 'light dark'}, 'LIGHT', 'DARK'],
+  ['both looks, said in a tag', {scheme: 'normal', meta: 'light dark'}, 'LIGHT', 'DARK'],
+  ['its own dark one', {scheme: 'dark'}, 'DARK', 'DARK'],
+  ['its own light one', {scheme: 'only light'}, 'LIGHT', 'LIGHT'],
+  ['nothing to say of it', {scheme: 'normal'}, 'LIGHT', 'LIGHT'],
 ])('is right over a page with %s, on a light phone and a dark one', (_, page, onLight, onDark) => {
   expect(madeUpPage(page).told).toEqual([`SystemBars.setStyle ${onLight}`]);
   expect(madeUpPage({...page, dark: true}).told).toEqual([`SystemBars.setStyle ${onDark}`]);
+  // An Android phone keeps its own look right by itself, and is told only of a page that has another.
+  const android = {...page, phone: 'android', edge: '24px'};
+  expect(madeUpPage(android).told).toEqual([`SystemBars.setStyle ${onLight === 'LIGHT' ? 'DEFAULT' : onLight}`]);
+  expect(madeUpPage({...android, dark: true}).told).toEqual([`SystemBars.setStyle ${onDark === 'DARK' ? 'DEFAULT' : onDark}`]);
 });
 
 it('follows a look a button of the page chose, and says nothing twice', () => {
@@ -41,7 +45,7 @@ it('follows a look a button of the page chose, and says nothing twice', () => {
   expect(told).toHaveLength(1);
   change('page', {scheme: 'dark'});
   change('page', {scheme: 'light dark'});
-  expect(told.slice(1)).toEqual(['SystemBars.setStyle DARK', 'SystemBars.setStyle DEFAULT']);
+  expect(told.slice(1)).toEqual(['SystemBars.setStyle DARK', 'SystemBars.setStyle LIGHT']);
 });
 
 it('is the phone’s own over an Android page that begins below it, until that says it doesn’t', () => {
@@ -55,5 +59,5 @@ it('is told again when the phone changes its look, and when a page comes back as
   change('theme', {dark: true});
   change('pageshow', {}, {persisted: true});
   change('pageshow', {}, {persisted: false});
-  expect(told).toEqual(Array(3).fill('SystemBars.setStyle DEFAULT'));
+  expect(told).toEqual(['LIGHT', 'DARK', 'DARK'].map(style => `SystemBars.setStyle ${style}`));
 });
