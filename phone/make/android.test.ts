@@ -1,0 +1,116 @@
+// Makes a real project from the installed Capacitor's own template, so a new version whose files moved fails here first.
+
+import {execFileSync} from 'node:child_process';
+import {existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {dirname, join} from 'node:path';
+import {afterAll, beforeAll, describe, expect, it, vi} from 'vitest';
+import type {PhoneApp} from '../settings.ts';
+import {fillBundle, makeAndroidProject, pagesOf} from './android.ts';
+import {png} from './png-for-tests.ts';
+
+// Capacitor's own command makes each project: 15 seconds on a busy computer.
+vi.setConfig({testTimeout: 60_000});
+
+const app: PhoneApp = {
+  slug: 'example',
+  name: 'Example',
+  version: '2.3.4',
+  web: {command: 'true', folder: 'dist'},
+  icon: 'icon.png',
+  background: {light: '#ffffff', dark: '#101418'},
+  oldest: {ios: '18.0', android: 28},
+  turns: false,
+  reasons: {location: 'Example shows where you stand.'},
+};
+const pages = {
+  'index.html': '<!doctype html><html><head><meta name="viewport" content="width=device-width"></head></html>',
+  'about/index.html': '<!doctype html><html><head><meta name="viewport" content="width=device-width"><title>About</title></head></html>',
+  'assets/main.js': 'const key = "a map key";',
+};
+
+const folder = mkdtempSync(join(tmpdir(), 'phone-android-'));
+afterAll(() => rmSync(folder, {recursive: true, force: true}));
+
+const put = (place: string, files: Record<string, string>) => {
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(place, name)), {recursive: true});
+    writeFileSync(join(place, name), text);
+  }
+};
+
+function made(settings: PhoneApp, name: string): {work: string; read: (file: string) => string} {
+  const builds = join(folder, name);
+  mkdirSync(builds);
+  const work = makeAndroidProject({app: settings, folder, web: join(folder, 'dist'), builds, build: 412});
+  return {work, read: file => readFileSync(join(work, 'android', file), 'utf8')};
+}
+
+beforeAll(() => {
+  // Android's tools would leave out a name with a dot before it, and an app has no use for one.
+  put(join(folder, 'dist'), {...pages, '.well-known/assetlinks.json': '[]'});
+  writeFileSync(join(folder, 'icon.png'), png({colour: [47, 69, 184]}));
+});
+
+describe('the Android project', () => {
+  it('carries the app’s settings and our own parts', () => {
+    const {work, read} = made(app, 'whole');
+    const gradle = read('app/build.gradle');
+    for (const line of ['namespace = "com.hubnx.phone"', 'applicationId "com.hubnx.example"', 'versionCode 412', 'versionName "2.3.4"']) expect(gradle).toContain(line);
+    expect(read('variables.gradle')).toContain('minSdkVersion = 28');
+
+    const manifest = read('app/src/main/AndroidManifest.xml');
+    expect(manifest).toContain('android:name=".PageActivity"');
+    expect(manifest).toContain('<data android:scheme="https" android:host="example.hubnx.com" />');
+    expect(manifest).toContain('ACCESS_FINE_LOCATION');
+    expect(JSON.parse(read('app/src/main/assets/capacitor.config.json'))).toMatchObject({appId: 'com.hubnx.example', appendUserAgent: 'com.hubnx.example/2.3.4', server: {hostname: 'example.hubnx.com'}});
+    expect(read('app/src/main/assets/capacitor.plugins.json')).toContain('com.hubnx.phone.SharingPlugin');
+    expect(read('app/src/main/java/com/hubnx/phone/PageActivity.java')).toContain('class PageActivity');
+
+    // All that Gradle needs is in the folder, with no way back to the packages it came from.
+    expect(read('capacitor.settings.gradle')).toContain("new File('../capacitor-android')");
+    expect(existsSync(join(work, 'capacitor-android', 'build.gradle'))).toBe(true);
+    expect(read('gradle/wrapper/gradle-wrapper.properties')).toMatch(/gradle-8\.14\.3-bin\.zip\ndistributionSha256Sum=[0-9a-f]{64}\n/);
+  });
+
+  it('shows the app’s own colours and icon, and none of the template’s pictures', () => {
+    const {work, read} = made(app, 'looks');
+    expect(read('app/src/main/res/values/colors.xml')).toContain('<color name="icon_edge">#2f45b8</color>');
+    expect(read('app/src/main/res/values-night/colors.xml')).toContain('<color name="page">#101418</color>');
+    expect(read('app/src/main/res/values/bools.xml')).toContain('<bool name="turns">false</bool>');
+    expect(read('app/src/main/res/values-sw600dp/bools.xml')).toContain('<bool name="turns">true</bool>');
+    const pictures = readdirSync(join(work, 'android', 'app', 'src', 'main', 'res'), {recursive: true, encoding: 'utf8'}).filter(name => name.endsWith('.png'));
+    expect(pictures).toEqual(['drawable-nodpi/icon.png']);
+  });
+
+  it('asks for nothing an app gives no reason for', () => {
+    expect(made({...app, reasons: {}}, 'plain').read('app/src/main/AndroidManifest.xml')).not.toContain('LOCATION');
+  });
+
+  it('leaves with every web file empty, and gets them back once it is built', () => {
+    const {work} = made(app, 'filled');
+    const inside = join(work, 'android', 'app', 'src', 'main', 'assets', 'public');
+    for (const name of Object.keys(pages)) expect(statSync(join(inside, name)).size).toBe(0);
+    // Nor are the pages anywhere else in what goes to the builder.
+    expect(execFileSync('grep', ['-rl', '--exclude-dir=node_modules', 'a map key', work, '.'], {cwd: folder, encoding: 'utf8'}).trim().split('\n').filter(name => name.startsWith(work))).toEqual([]);
+
+    // What Gradle would leave: the assets under base/assets, in a zip.
+    const [built, bundle, stage] = [join(folder, 'built.aab'), join(folder, 'whole.aab'), join(folder, 'stage')];
+    const pack = () => (rmSync(built, {force: true}), execFileSync('zip', ['-q', '-r', '-D', built, 'base'], {cwd: stage}));
+    const others = ['phone-edges.css', 'cordova.js', 'cordova_plugins.js', 'built-as-com.hubnx.example-2.3.4-411'];
+    put(stage, Object.fromEntries([...Object.keys(pages), ...others].map(name => [`base/assets/public/${name}`, ''])));
+    pack();
+    const waiting = pagesOf(join(folder, 'filled'));
+    expect(() => fillBundle(waiting, built, bundle)).toThrow(/another project: built-as-com\.hubnx\.example-2\.3\.4-412, built-as-com\.hubnx\.example-2\.3\.4-411$/);
+    expect(existsSync(bundle)).toBe(false);
+
+    put(stage, {'base/assets/public/built-as-com.hubnx.example-2.3.4-412': ''});
+    rmSync(join(stage, 'base', 'assets', 'public', 'built-as-com.hubnx.example-2.3.4-411'));
+    pack();
+    fillBundle(waiting, built, bundle);
+    expect(execFileSync('unzip', ['-p', bundle, 'base/assets/public/assets/main.js'], {encoding: 'utf8'})).toBe(pages['assets/main.js']);
+    expect(execFileSync('unzip', ['-p', bundle, 'base/assets/public/about/index.html'], {encoding: 'utf8'})).toContain('<html data-phone="android">');
+    // Google Play's own check refuses a folder's entry.
+    expect(execFileSync('unzip', ['-Z1', bundle], {encoding: 'utf8'})).not.toMatch(/\/$/m);
+  });
+});

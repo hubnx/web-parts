@@ -1,0 +1,86 @@
+// The files of an Android project, from Capacitor's template and an app's settings. Text in, text out.
+
+import {appId, siteHost, type PhoneApp} from '../settings.ts';
+import {change} from './edit.ts';
+
+/** Capacitor's settings for the app on Android. */
+export function androidConfig(app: PhoneApp): object {
+  return {
+    appId: appId(app),
+    appName: app.name,
+    webDir: 'www',
+    appendUserAgent: `${appId(app)}/${app.version}`,
+    // The pages keep the site's own address, so whatever answers only the site (a map's key, a report) answers the app.
+    server: {hostname: siteHost(app)},
+    plugins: {SystemBars: {insetsHandling: 'css', initialViewportFitValueHint: 'cover'}},
+  };
+}
+
+const Launcher = `                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+`;
+const links = (host: string) => `
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="${host}" />
+            </intent-filter>
+`;
+const Internet = '    <uses-permission android:name="android.permission.INTERNET" />\n';
+/** Roughly and exactly: Android wants both named, and lets the person choose. A tablet without GPS may have the app too. */
+const Location = `    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+`;
+
+export function androidManifest(template: string, app: PhoneApp): string {
+  const file = 'AndroidManifest.xml';
+  let manifest = change(file, template, 'android:name=".MainActivity"', 'android:name=".PageActivity"');
+  manifest = change(file, manifest, '        android:roundIcon="@mipmap/ic_launcher_round"\n', '');
+  manifest = change(file, manifest, Launcher, `${Launcher}${links(siteHost(app))}`);
+  return change(file, manifest, Internet, `${Internet}${app.reasons.location ? Location : ''}`);
+}
+
+export function androidBuild(template: string, app: PhoneApp, build: number): string {
+  const file = 'app/build.gradle';
+  // Our own classes have one name in every app; the app's own name to the store stays `applicationId`.
+  let gradle = change(file, template, `namespace = "${appId(app)}"`, 'namespace = "com.hubnx.phone"');
+  gradle = change(file, gradle, 'versionCode 1\n', `versionCode ${build}\n`);
+  return change(file, gradle, 'versionName "1.0"', `versionName "${app.version}"`);
+}
+
+const xml = (inside: string) => `<?xml version="1.0" encoding="utf-8"?>\n${inside}\n`;
+const colours = (named: Record<string, string>) =>
+  xml(`<resources>\n${Object.entries(named).map(([name, colour]) => `    <color name="${name}">${colour}</color>`).join('\n')}\n</resources>`);
+const turns = (does: boolean) => xml(`<resources>\n    <bool name="turns">${does}</bool>\n</resources>`);
+
+/** Every resource the app shows, in the place of the template's, which are Capacitor's own pictures. */
+export function androidResources(app: PhoneApp, iconEdge: string): Record<string, string> {
+  return {
+    'values/colors.xml': colours({page: app.background.light, icon_edge: iconEdge}),
+    'values-night/colors.xml': colours({page: app.background.dark}),
+    'values/bools.xml': turns(app.turns),
+    'values-sw600dp/bools.xml': turns(true),
+    'values/styles.xml': xml(`<resources>
+    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/page</item>
+    </style>
+    <style name="AppTheme.NoActionBar" />
+    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/page</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+    </style>
+</resources>`),
+    // Phones cut their own shape out of the middle two thirds, so there the whole picture goes.
+    'mipmap-anydpi-v26/ic_launcher.xml': xml(`<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/icon_edge" />
+    <foreground>
+        <inset android:inset="16.67%">
+            <bitmap android:src="@drawable/icon" android:gravity="fill" android:mipMap="true" />
+        </inset>
+    </foreground>
+</adaptive-icon>`),
+  };
+}

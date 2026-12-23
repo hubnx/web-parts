@@ -7,7 +7,7 @@ packages) and, through it, this work, all of it under the Apache License 2.0, wh
 |---|---|---|
 | Apache Cordova | The Apache Software Foundation, 2012 to 2020 | Every app |
 | AndroidX | The Android Open Source Project | Android apps |
-| Kotlin's standard library and coroutines | JetBrains s.r.o. and their contributors | Android apps |
+| Kotlin's standard library and coroutines, and JetBrains' annotations | JetBrains s.r.o. and their contributors | Android apps |
 | ListenableFuture, of Guava | The Guava Authors | Android apps |
 | JSpecify's annotations | The JSpecify Authors | Android apps |
 

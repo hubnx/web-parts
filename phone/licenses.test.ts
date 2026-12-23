@@ -1,7 +1,7 @@
 // What an app's licenses page (../licenses.ts) says of this package: MIT, Apache and the rest ask for their notices
 // wherever their code goes, and a package without its own stops an app's build.
 
-import {mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync} from 'node:fs';
+import {cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -21,6 +21,13 @@ it('names what goes into an app, and none of the tools that make it', () => {
 
 it('has its own license beside it, and the notices of what comes with Capacitor', () => {
   expect(readFileSync(join(here, 'LICENSE'), 'utf8')).toBe(readFileSync(join(here, '..', 'LICENSE'), 'utf8'));
-  const notices = readFileSync(join(here, 'THIRD-PARTY-NOTICES.md'), 'utf8');
+  const notices = readFileSync(join(here, 'NOTICES.md'), 'utf8');
   for (const words of ['Apache Cordova', 'AndroidX', 'END OF TERMS AND CONDITIONS']) expect(notices).toContain(words);
+});
+
+it('says them of an app alone: a site that has web-parts carries none of it', () => {
+  const root = join(app, 'node_modules', '@hubnx', 'web-parts');
+  cpSync(join(here, '..'), root, {recursive: true, filter: from => !/node_modules|\.git/.test(from)});
+  const [webParts] = shippedPackages([join(root, 'html.ts')], {buildFolder: app});
+  expect(webParts!.notices).toEqual([readFileSync(join(here, 'LICENSE'), 'utf8').trim()]);
 });
