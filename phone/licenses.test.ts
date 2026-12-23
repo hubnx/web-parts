@@ -35,6 +35,9 @@ it('says on an iPhone nothing of what an Android app alone has', () => {
   for (const words of ['@capacitor/ios', '@capacitor/core', 'tslib', '@hubnx/phone', '| Every app |', 'END OF TERMS AND CONDITIONS']) expect(iPhone).toContain(words);
   expect(iPhone.match(/<li>/g)).toHaveLength(listed.length);
   for (const words of ['@capacitor/android', 'AndroidX', 'JetBrains', 'ListenableFuture', 'JSpecify']) expect(android).toContain(words);
+  // Another page may have such a line of its own.
+  const other = '<!doctype html><html><meta name="viewport" content="width=device-width"><pre>\n| Mine | Android apps |\n</pre></html>';
+  expect(dressed('index.html', other, 'ios')).toContain('| Mine | Android apps |');
 });
 
 it('says them of an app alone: a site that has web-parts carries none of it', () => {

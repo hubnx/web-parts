@@ -5,11 +5,13 @@ import android.content.ContentValues;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Environment;
 import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
 import android.provider.MediaStore.MediaColumns;
 import android.system.Os;
 import android.util.Base64;
+import android.webkit.MimeTypeMap;
 import androidx.annotation.RequiresApi;
 import androidx.core.app.ShareCompat;
 import androidx.core.content.FileProvider;
@@ -25,6 +27,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -98,42 +101,47 @@ public final class SharingPlugin extends Plugin {
     }
 
     /**
-     * Puts a file among the person's own, always as a new one: asked for a place, they can name a file of theirs, and a save that
-     * broke off would leave them with neither. Before Android 10 an app needs a permission to put one there, so the share sheet
-     * takes it, and never says what became of it.
+     * Puts a file with the person's downloads, always as a new one: asked for a place, they can name a file of theirs, and a save
+     * that broke off would leave them with neither. Before Android 10 an app needs a permission to put one there, so the share
+     * sheet takes it, and never says what became of it.
      */
     @PluginMethod
     public void save(PluginCall call) {
         orSayWhy(call, () -> {
-            String type = call.getString("type");
             boolean keeps = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q;
             if (keeps) {
                 File file = handed.remove(call.getString("id"));
                 try {
-                    keep(file, type);
+                    keep(file);
                 } finally {
                     delete(file.getParentFile());
                 }
             } else {
-                new ShareCompat.IntentBuilder(getActivity()).setType(type).addStream(readable(handedOver(call))).startChooser();
+                new ShareCompat.IntentBuilder(getActivity()).setType(call.getString("type")).addStream(readable(handedOver(call))).startChooser();
             }
             call.resolve(new JSObject().put("saved", keeps));
         });
     }
 
     /**
-     * Into one of the phone's own collections, where nobody else sees it before it is whole. Android names it beside one of the
-     * same name: "a-list (1).txt".
+     * Nobody else sees it before it is whole, and Android names it beside one of the same name: "a-list (1).txt". Whatever it is,
+     * it goes with the downloads. The phone's collections of pictures, films and sounds each refuse some of their own, a sound
+     * recorded as WebM or a playlist, and list what lies with the downloads too.
      */
     @RequiresApi(Build.VERSION_CODES.Q)
-    private void keep(File file, String type) throws Exception {
+    private void keep(File file) throws Exception {
         ContentResolver phone = getContext().getContentResolver();
+        String name = file.getName();
+        String kind = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT));
         ContentValues about = new ContentValues();
-        about.put(MediaColumns.DISPLAY_NAME, file.getName());
-        about.put(MediaColumns.MIME_TYPE, type);
+        about.put(MediaColumns.DISPLAY_NAME, name);
+        // What this phone takes such an ending for. Told anything else, Android would add an ending of its own to the name.
+        about.put(MediaColumns.MIME_TYPE, kind == null ? "application/octet-stream" : kind);
+        // Left out, captions would go to the films and a playlist to the music.
+        about.put(MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
         about.put(MediaColumns.IS_PENDING, 1);
-        Uri place = phone.insert(collectionOf(type), about);
-        if (place == null) throw new IOException("The phone takes no " + type);
+        Uri place = phone.insert(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), about);
+        if (place == null) throw new IOException("The phone takes no " + name);
         try {
             try (ParcelFileDescriptor there = phone.openFileDescriptor(place, "w"); OutputStream to = new FileOutputStream(there.getFileDescriptor())) {
                 Files.copy(file.toPath(), to);
@@ -143,7 +151,7 @@ public final class SharingPlugin extends Plugin {
             }
             about.clear();
             about.put(MediaColumns.IS_PENDING, 0);
-            if (phone.update(place, about, null, null) == 0) throw new IOException("The phone never showed " + file.getName());
+            if (phone.update(place, about, null, null) == 0) throw new IOException("The phone never showed " + name);
         } catch (Exception broken) {
             try {
                 phone.delete(place, null, null);
@@ -152,17 +160,6 @@ public final class SharingPlugin extends Plugin {
             }
             throw broken;
         }
-    }
-
-    /** Where the phone keeps such files: pictures, films and sounds in its library, anything else with the downloads. */
-    @RequiresApi(Build.VERSION_CODES.Q)
-    private static Uri collectionOf(String type) {
-        return switch (type.split("/")[0]) {
-            case "image" -> MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
-            case "video" -> MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
-            case "audio" -> MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
-            default -> MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
-        };
     }
 
     private interface Work {

@@ -31,9 +31,9 @@ export async function share(what: Shared): Promise<boolean> {
 }
 
 /**
- * Puts a file among the person's own, always as a new one: from a browser with the downloads, and on Android too, but a picture,
- * film or sound in the phone's library; on an iPhone through the share sheet, which has both Photos and Files. Android shows
- * nothing of it, so say where it went. False when they closed the sheet; before Android 10 it opens too, and is always false.
+ * Puts a file among the person's own, always as a new one: with the downloads, from a browser and on Android; on an iPhone
+ * through the share sheet, which has both Photos and Files. Android shows nothing of it, so say where it went. False when they
+ * closed the sheet; before Android 10 it opens too, and is always false.
  */
 export async function save(file: File): Promise<boolean> {
   if (phone) return (await inApp)!.save(file);
