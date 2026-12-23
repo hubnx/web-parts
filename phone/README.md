@@ -85,7 +85,7 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
 |---|---|---|
 | `phone` | `'ios'` or `'android'` | `null` |
 | `share({title, text, url, files})` | The phone's share sheet | The browser's own; `false` where there is none for these, for a Copy or a Save button to take over |
-| `save(file)` | Android: a picture, film or sound goes to its library, anything else where the person says. iPhone: the share sheet, with Photos and Files in it. `false` when they closed it | A download |
+| `save(file)` | Always a new file. Android: a picture, film or sound goes to the phone's library, anything else to its downloads, beside one of the same name. The phone shows nothing of it, so say where it went. iPhone: the share sheet, with Photos and Files in it; `false` when they closed it. Android 8 and 9: the share sheet too, and always `false`, since it never says what became of the file | A download |
 | `onOpened(heard)` | Hears each file a person opens with the app from another one, as a promise of it, for the kinds the settings name: `opens: ['pdf', 'image', 'video', 'audio']` | Never calls back |
 | `notices` | On an iPhone `state()` and `address()`, for its notices (below); on Android `null`: no web view there has any, so an app that lives by them is better one of Google's Trusted Web Activities, whose pages Chrome draws | `null`: the web's own push does it |
 | `phoneFetch(address, options)` | On an iPhone, sent by the phone itself: `/api/me` to the app's own site, with its cookies; to any other site without | `fetch` |
@@ -96,8 +96,9 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
   `color-scheme`, as its fields and scroll bars need anyway: `light dark` on `<html>` when it follows the phone, `dark` or `light`
   alone while a button of the app's own chose. So keep that look's colour behind the clock.
 - **An iPhone's page is at `capacitor://localhost`**, so a server that answers only its own site's pages refuses it: ask with
-  `phoneFetch`. Android's pages keep the site's address, which has a price: `/api/me` there is asked of the app's own files, never
-  of the site, so an app that needs its own server has no Android version yet.
+  `phoneFetch`, and for what the server answers alone: in the place of `window.fetch` it would ask the site for the app's own files
+  too. Android's pages keep the site's address, which has a price: `/api/me` there is asked of the app's own files, never of the
+  site, so an app that needs its own server has no Android version yet.
 - **Signing in on an iPhone** goes the site's own way: `signIn('/api/sign-in?back=/me/', '/api/signed-in')`. The phone asks the site
   for `start`, opens the page it redirects to in its own browser, waits for that to come to `end`, asks the site for the whole of
   that address, and opens the page it redirects to in the app. So the site needs nothing new but its name for the app
