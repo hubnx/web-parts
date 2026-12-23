@@ -10,6 +10,9 @@ vi.mock('@capacitor/core', () => ({
   registerPlugin: (name: string) => new Proxy({}, {get: (_, method) => async (options: unknown) => (asked.push([`${name}.${String(method)}`, options]), answer)}),
 }));
 
+// Every page has it, and Node hasn't. No stub, since the app's half may load after a short test has ended.
+Object.assign(globalThis, {addEventListener: () => {}});
+
 /** Loads the module afresh in a page with that mark. */
 async function onPage(mark: string | undefined, navigator: object = {}) {
   vi.resetModules();

@@ -41,13 +41,14 @@ export default app;
 
 | Command | Does | Needs |
 |---|---|---|
-| `check` | Opens the app as the folder stands, in simulators nobody sees, at iPhone SE, 15 Pro Max and iPad sizes. Leaves its pictures, light and dark, and fails on a blank screen, a script that failed, a blocked request, or a permission asked for before anyone touched anything. Then takes the app's own steps (below) | A Mac with Xcode |
+| `check` | Opens the app as the folder stands, in simulators nobody sees, at iPhone SE, 15 Pro Max and iPad sizes. Leaves its pictures, light and dark, and fails on a blank screen, a phone's clock that can't be read on one, a script that failed, a blocked request, or a permission asked for before anyone touched anything. Then takes the app's own steps (below) | A Mac with Xcode |
 | `ios` | An archive for the App Store, unsigned | A Mac with Xcode |
 | `android` | A bundle for Google Play, unsigned | Java 21 and Google's Android tools, whose license is yours to accept: no command here does |
 
 - **`ios` and `android` build a commit, never a changed folder**, and say which. The build's number is the count of commits.
 - **The app holds the web build's files**, all but those whose name starts with a dot (`.well-known`): they mean nothing in an app.
-  `plugins/`, `cordova.js`, `cordova_plugins.js` and `phone-edges.css` at its top are the app's own names, and are refused.
+  `plugins/`, `cordova.js`, `cordova_plugins.js`, `phone-edges.css` and `phone-bars.js` at its top are the app's own names, and
+  are refused.
 - **`android --by '<command>'`** has your command build it in Gradle's place, on another machine say. It runs in the project's
   folder and must leave `android/app/build/outputs/bundle/release/app-release.aab` there. That folder holds all that Gradle
   needs in `android/` and `capacitor-android/`, and the app's web files by name alone, each one empty: their contents go in
@@ -87,6 +88,9 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
 | `signIn(start, end)` | On an iPhone, in the phone's own browser over the app (below); `false` when they closed it. None on Android yet | The page goes to `start` |
 | `navigator.geolocation` | Asks the person in the app's own words, once `reasons.location` is there | The browser's own |
 
+- **The phone's clock and battery follow the page's look**, light over a dark one and dark over a light one. A page says its look in
+  `color-scheme`, as its fields and scroll bars need anyway: `light dark` on `<html>` when it follows the phone, `dark` or `light`
+  alone while a button of the app's own chose. So keep that look's colour behind the clock.
 - **An iPhone's page is at `capacitor://localhost`**, so a server that answers only its own site's pages refuses it: ask with
   `phoneFetch`. Android's pages keep the site's address.
 - **Signing in on an iPhone** goes the site's own way: `signIn('/api/sign-in?back=/me/', '/api/signed-in')`. The phone asks the site
@@ -96,6 +100,7 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
   phone: a page learns who is signed in by asking, `phoneFetch('/api/me')`, and `document.cookie` is always empty.
 - **The pages' requests name the app** after the browser's own name (`com.hubnx.example/1.0.0`), as free map and search services
   ask of one: an iPhone app's page has no address to send them.
+- **A picture held down offers nothing in an iPhone app.** To put one among somebody's photos would end an app that never said why.
 - **Ask for a permission at a press, never as the page opens**: a person can decide then, and on an iPhone the phone's own part
   takes `navigator.geolocation` over a moment after the page's first script.
 - **No service worker in the app** (`if (!phone)`): its files are already there, and Android's would answer every folder with the
@@ -113,8 +118,8 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
   // /.well-known/apple-app-site-association (TEAMID: the Apple account's)
   {"applinks": {"details": [{"appIDs": ["TEAMID.com.hubnx.example"], "components": [{"/": "/api/*", "exclude": true}, {"/": "/*"}]}]},
    "webcredentials": {"apps": ["TEAMID.com.hubnx.example"]}} // for signsIn; Apple's own copy can be a day old
-  // /.well-known/assetlinks.json (the fingerprint: of the key Google signs with, in the Play Console)
-  [{"relation": ["delegate_permission/common.handle_all_urls"], "target": {"namespace": "android_app", "package_name": "com.hubnx.example", "sha256_cert_fingerprints": ["AB:CD:…"]}}]
+  // /.well-known/assetlinks.json (every SHA-256 fingerprint the Play Console shows: Google signs with more than one key)
+  [{"relation": ["delegate_permission/common.handle_all_urls"], "target": {"namespace": "android_app", "package_name": "com.hubnx.example", "sha256_cert_fingerprints": ["AB:CD:…", "12:34:…"]}}]
   ```
 
 - A link to anywhere else opens in the phone's browser.

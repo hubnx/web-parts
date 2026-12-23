@@ -1,10 +1,11 @@
 // Makes the app for iPhone and iPad: a fresh project from Capacitor's template, then Xcode's build of it.
 
-import {cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {shellFile} from './app-folder.ts';
 import {appleColour, appleConfig, appleEntitlements, applePlist, appleProject, withParts} from './apple-files.ts';
 import {startProject, type Making} from './capacitor.ts';
+import {EdgesFile} from './pages.ts';
 import {answerOf, runLogged} from './run-tool.ts';
 
 /** Our own Swift parts: one in every app, and one for each permission an app gives a reason for. Apple refuses the code of one without. */
@@ -39,6 +40,8 @@ export function makeAppleProject(making: Making): string {
     if (!existsSync(inApp(theirs))) throw new Error(`Capacitor's template has no ${theirs} any more.`);
     cpSync(ours, inApp(theirs));
   }
+  // Held down, a picture offers to go among the person's photos, and the phone ends an app that never said why.
+  appendFileSync(inApp(`public/${EdgesFile}`), 'img { -webkit-touch-callout: none; }\n');
   mkdirSync(inApp('Assets.xcassets/Background.colorset'));
   writeFileSync(inApp('Assets.xcassets/Background.colorset/Contents.json'), appleColour(app.background));
   return project;

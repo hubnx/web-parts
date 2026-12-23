@@ -1,20 +1,23 @@
 // What each page of the site gets on its way into the app, and never on the site: the mark that tells its styles and
-// scripts where they are, the whole of the screen, and the edges the phone keeps for its clock and its home bar.
+// scripts where they are, the whole of the screen, the edges the phone keeps for its clock and its home bar, and a script
+// that has that clock follow the page's look.
 
-import {existsSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {cpSync, existsSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {shellFile} from './app-folder.ts';
 
 export type Phone = 'ios' | 'android';
 
-/** A file beside the pages, since a page may forbid styles written into it. */
-const EdgesFile = 'phone-edges.css';
+/** Files beside the pages, since a page may forbid styles and scripts written into it. */
+export const EdgesFile = 'phone-edges.css';
+const BarsFile = 'phone-bars.js';
 /** Android's older web views give their own edges wrong, so there Capacitor says them in a variable, which goes first. */
 const Edges = `:root {
 ${['top', 'right', 'bottom', 'left'].map(side => `  --edge-${side}: var(--safe-area-inset-${side}, env(safe-area-inset-${side}, 0px));`).join('\n')}
 }
 `;
 /** Names the app's own parts have at the top of the web files. Capacitor takes a site's own away without a word. */
-const Taken = [EdgesFile, 'plugins', 'cordova.js', 'cordova_plugins.js'];
+const Taken = [EdgesFile, BarsFile, 'plugins', 'cordova.js', 'cordova_plugins.js'];
 
 /** The tags a page is dressed by. A comment, a script or a style may hold words that look like one, and is passed over whole. */
 const Tags = /<!--[^]*?-->|<(script|style)\b[^]*?<\/\1\s*>|<(html|meta)((?:\s(?:"[^"]*"|'[^']*'|[^'">])*)?)>/gi;
@@ -34,7 +37,7 @@ export function dressed(name: string, page: string, phone: Phone): string {
       return `<html data-phone="${phone}"${attributes}>`;
     }
     if (!NamesViewport.test(attributes) || !Content.test(attributes)) return tag;
-    const link = fitted ? '' : `<link rel="stylesheet" href="/${EdgesFile}">`;
+    const link = fitted ? '' : `<link rel="stylesheet" href="/${EdgesFile}"><script src="/${BarsFile}" defer></script>`;
     fitted = true;
     return `${link}<meta${attributes.replace(Content, (_: string, before: string, ...values: string[]) => `${before}"${wholeScreen(values.slice(0, 3).find(value => value !== undefined)!)}"`)}>`;
   });
@@ -48,6 +51,7 @@ export function dressed(name: string, page: string, phone: Phone): string {
 export function dressPages(web: string, phone: Phone): void {
   for (const name of Taken) if (existsSync(join(web, name))) throw new Error(`${name}: a part of the phone app has this name, so a web file can't`);
   writeFileSync(join(web, EdgesFile), Edges);
+  cpSync(shellFile('bars.js'), join(web, BarsFile));
   for (const name of readdirSync(web, {recursive: true, encoding: 'utf8'})) {
     if (!name.endsWith('.html')) continue;
     const page = readFileSync(join(web, name), 'utf8');

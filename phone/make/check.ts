@@ -7,17 +7,22 @@ import {join} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 import {appId, type PhoneApp} from '../settings.ts';
 import {shellFile} from './app-folder.ts';
-import {isBlank} from './blank.ts';
+import {clockContrast, isBlank} from './blank.ts';
 import {change} from './edit.ts';
 import {answerOf} from './run-tool.ts';
 import {deleteLeftOver, install, newestSystem, open, picture, placeAt, setTheme, withSimulator} from './simulator.ts';
 
-/** The narrowest iPhone our oldest system runs on, and the large iPhone and the iPad whose pictures the App Store takes. */
+/**
+ * The narrowest iPhone our oldest system runs on, and the large iPhone and the iPad whose pictures the App Store takes. `clock`:
+ * the strip at the top that the phone keeps for its own clock, as a share of the height.
+ */
 const Sizes = [
-  {name: 'iPhone SE', type: 'iPhone-SE-3rd-generation'},
-  {name: 'iPhone 15 Pro Max', type: 'iPhone-15-Pro-Max'},
-  {name: 'iPad', type: 'iPad-Air-13-inch-M3'},
+  {name: 'iPhone SE', type: 'iPhone-SE-3rd-generation', clock: 20 / 667},
+  {name: 'iPhone 15 Pro Max', type: 'iPhone-15-Pro-Max', clock: 59 / 932},
+  {name: 'iPad', type: 'iPad-Air-13-inch-M3', clock: 24 / 1366},
 ];
+/** A clock that can't be read has 1.1, as black on a dark page; an iPhone's own choice over a page behind a menu 2.3. */
+const LeastContrast = 2;
 const SecondsToOpen = 90;
 const SecondsForAStep = 60;
 /** Where the simulated phone stands: Seattle. */
@@ -71,7 +76,7 @@ export async function checkInSimulators(app: PhoneApp, built: string, pictures: 
   rmSync(pictures, {recursive: true, force: true});
   mkdirSync(pictures, {recursive: true});
   deleteLeftOver();
-  for (const {name, type} of Sizes) {
+  for (const {name, type, clock} of Sizes) {
     const found = await withSimulator(type, system.id, async id => {
       const lines: Said[] = [];
       const here: string[] = [];
@@ -91,7 +96,9 @@ export async function checkInSimulators(app: PhoneApp, built: string, pictures: 
           const file = join(pictures, pictureName(name, what, theme));
           picture(id, `${file}.png`, 'png');
           picture(id, `${file}.bmp`, 'bmp');
-          if (isBlank(readFileSync(`${file}.bmp`))) here.push(`the "${what}" screen is blank in the ${theme}`);
+          const pixels = readFileSync(`${file}.bmp`);
+          if (isBlank(pixels)) here.push(`the "${what}" screen is blank in the ${theme}`);
+          if (clockContrast(pixels, clock) < LeastContrast) here.push(`the phone's own clock can't be read on the "${what}" screen in the ${theme}`);
           rmSync(`${file}.bmp`);
         }
         if (!wasInFront && simulatorInFront()) here.push('a simulator came to the front of this Mac');

@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {runInNewContext} from 'node:vm';
 import {afterAll, describe, expect, it, vi} from 'vitest';
-import {isBlank} from './blank.ts';
+import {clockContrast, isBlank} from './blank.ts';
 import {faultsIn, pictureName, said, withListener, type Said} from './check.ts';
 import {newestSystem} from './simulator.ts';
 
@@ -38,6 +38,34 @@ describe('a blank picture', () => {
 
   it('is never guessed from a file of another kind', () => {
     expect(() => isBlank(Buffer.alloc(100))).toThrow('no BMP');
+  });
+});
+
+describe('the phone’s own clock', () => {
+  /** A picture 300 × 400, `page` grey, with a clock of another grey in its top left corner and a black camera beside it. */
+  function clockOn(page: number, clock: number, fromTop = true): Buffer {
+    const bytes = Buffer.alloc(54 + 300 * 400 * 4, page);
+    bytes.write('BM', 0, 'latin1');
+    bytes.writeUInt32LE(54, 10);
+    bytes.writeInt32LE(300, 18);
+    bytes.writeInt32LE(fromTop ? -400 : 400, 22);
+    bytes.writeUInt16LE(32, 28);
+    const row = (y: number) => 54 + (fromTop ? y : 399 - y) * 300 * 4;
+    for (let y = 0; y < 40; y++) bytes.fill(clock, row(y) + 20 * 4, row(y) + 50 * 4).fill(0, row(y) + 120 * 4, row(y) + 180 * 4);
+    return bytes;
+  }
+
+  it.each([true, false])('is read by its contrast with what is behind it, and not by the camera’s (rows from the top: %s)', fromTop => {
+    expect(clockContrast(clockOn(255, 0, fromTop), 0.1)).toBeCloseTo(21);
+    expect(clockContrast(clockOn(0, 255, fromTop), 0.1)).toBeCloseTo(21);
+    expect(clockContrast(clockOn(24, 0, fromTop), 0.1)).toBeLessThan(1.3);
+    expect(clockContrast(clockOn(250, 255, fromTop), 0.1)).toBeLessThan(1.3);
+  });
+
+  it('is not a line or a speck of the page beside it', () => {
+    const picture = clockOn(24, 0);
+    picture.fill(255, 54 + (10 * 300 + 60) * 4, 54 + (10 * 300 + 70) * 4);
+    expect(clockContrast(picture, 0.1)).toBeLessThan(1.3);
   });
 });
 

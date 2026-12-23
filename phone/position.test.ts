@@ -21,10 +21,17 @@ function madeUpPhone() {
     answers.splice(0).forEach(say => say(allowed));
     await vi.advanceTimersByTimeAsync(0);
   };
+  let shown = (_: {persisted: boolean}) => {};
+  vi.stubGlobal('addEventListener', (event: string, does: typeof shown) => event === 'pageshow' && (shown = does));
+  /** The page comes back. Where the web view kept it as it was, Capacitor dropped what it listened to as it went. */
+  const comesBack = (persisted: boolean) => {
+    if (persisted) for (const event of Object.keys(hear)) delete hear[event];
+    shown({persisted});
+  };
   const geolocation = positionBy(phone);
   // It told a phone left reading by the page before to rest.
   expect(done.splice(0)).toEqual(['stop']);
-  return {geolocation, answer, done, place: (said: object) => hear['place']!(said), lost: (denied: boolean) => hear['lost']!({denied})};
+  return {geolocation, answer, done, comesBack, place: (said: object) => hear['place']!(said), lost: (denied: boolean) => hear['lost']!({denied})};
 }
 
 const complaints = vi.fn();
@@ -50,6 +57,21 @@ describe('watching the position', () => {
     expect(latitudes(found)).toEqual([47, 48]);
     expect(latitudes(other)).toEqual([47, 48, 49]);
     expect(done.at(-1)).toBe('stop');
+  });
+
+  it('goes on when the web view brings the page back as it was', async () => {
+    const {geolocation, answer, place: at, done, comesBack} = madeUpPhone();
+    const found = vi.fn();
+    geolocation.watchPosition(found);
+    await answer(true);
+    at(place(47));
+    done.splice(0);
+    comesBack(false);
+    expect(done).toEqual([]);
+    comesBack(true);
+    expect(done).toEqual(['start']);
+    at(place(48));
+    expect(latitudes(found)).toEqual([47, 48]);
   });
 
   it('leaves out where the phone was a while ago, unless the page takes that', async () => {

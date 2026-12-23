@@ -1,0 +1,32 @@
+// On every page of an app (make/pages.ts), and never on the site. The phone's own clock and battery stand over the page's top
+// edge, so they are light on a dark page and dark on a light one, whether the phone chose the look or a button of the page did.
+// The page says which it has in `color-scheme`, by which the web view paints its fields and its scroll bars too.
+(() => {
+  if (window !== top) return;
+  const page = document.documentElement;
+  const theme = matchMedia('(prefers-color-scheme: dark)');
+
+  /** A page that has both looks leaves it to the phone, and one that says nothing is light, as the web view paints it. */
+  function isDark() {
+    const style = getComputedStyle(page);
+    // An older Android web view begins below the clock, and what is behind that is the phone's.
+    if (page.dataset.phone === 'android' && !(parseFloat(style.getPropertyValue('--edge-top')) > 0)) return theme.matches;
+    let looks = style.colorScheme;
+    if (looks === 'normal') looks = document.querySelector('meta[name="color-scheme"]')?.content ?? 'light';
+    return looks.includes('dark') && (theme.matches || !looks.includes('light'));
+  }
+
+  let told;
+  function tell() {
+    const dark = isDark();
+    // `DEFAULT` is the phone's own look, which an iPhone fits to what is behind it by itself.
+    const style = dark === theme.matches ? 'DEFAULT' : dark ? 'DARK' : 'LIGHT';
+    if (style !== told) window.Capacitor.nativePromise('SystemBars', 'setStyle', {style: (told = style)});
+  }
+
+  tell();
+  new MutationObserver(tell).observe(page, {attributes: true});
+  // An Android phone keeps what it was told, in the look it had then. A page the web view kept comes back to what another one told it.
+  theme.addEventListener('change', () => ((told = undefined), tell()));
+  addEventListener('pageshow', ({persisted}) => persisted && ((told = undefined), tell()));
+})();

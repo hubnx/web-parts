@@ -12,7 +12,7 @@ describe('a page on its way into the app', () => {
     const ready = dressed('index.html', page(), 'ios');
     expect(ready).toContain('<html data-phone="ios" lang="en">');
     expect(ready).toContain('content="width=device-width, initial-scale=1, viewport-fit=cover"');
-    expect(ready).toContain('<link rel="stylesheet" href="/phone-edges.css"><meta name="viewport"');
+    expect(ready).toContain('<link rel="stylesheet" href="/phone-edges.css"><script src="/phone-bars.js" defer></script><meta name="viewport"');
     expect(dressed('index.html', page(undefined, '<html>'), 'android')).toContain('<html data-phone="android">');
   });
 
@@ -27,7 +27,7 @@ describe('a page on its way into the app', () => {
   it('is dressed by its own tags, not by words that look like them', () => {
     const others = '<!-- <html><meta name="viewport" content="width=1"> -->\n<html data-title="a > b"><script>"<html><meta name=viewport content=width=1>"</script>';
     expect(dressed('index.html', `${others}<meta name="viewport" content="width=2"></html>`, 'ios'))
-      .toBe(`${others.replace('<html data-title', '<html data-phone="ios" data-title')}<link rel="stylesheet" href="/phone-edges.css"><meta name="viewport" content="width=2, viewport-fit=cover"></html>`);
+      .toBe(`${others.replace('<html data-title', '<html data-phone="ios" data-title')}<link rel="stylesheet" href="/phone-edges.css"><script src="/phone-bars.js" defer></script><meta name="viewport" content="width=2, viewport-fit=cover"></html>`);
   });
 
   it('is refused by name without either tag', () => {
@@ -53,9 +53,11 @@ describe('a folder of web files', () => {
   it('needs a first page, and none of the names the app’s own parts have', () => {
     expect(() => dressPages(web, 'ios')).toThrow(/^phone-edges\.css: /);
     rmSync(join(web, 'phone-edges.css'));
+    expect(() => dressPages(web, 'ios')).toThrow(/^phone-bars\.js: /);
+    rmSync(join(web, 'phone-bars.js'));
     writeFileSync(join(web, 'index.html'), 'nothing');
     expect(() => dressPages(web, 'ios')).toThrow(/first page/);
-    rmSync(join(web, 'phone-edges.css'));
+    for (const ours of ['phone-edges.css', 'phone-bars.js']) rmSync(join(web, ours));
     mkdirSync(join(web, 'plugins'));
     expect(() => dressPages(web, 'ios')).toThrow(/^plugins: /);
   });

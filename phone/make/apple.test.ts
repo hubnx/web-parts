@@ -71,6 +71,7 @@ describe('the iPhone project', () => {
   it('asks for nothing an app gives no reason for, and has none of its code', () => {
     const read = made({...app, reasons: {}, signsIn: false}, 'plain');
     expect(read('App/Info.plist')).not.toContain('UsageDescription');
+    expect(read('App/public/phone-edges.css')).toMatch(/--edge-top.*img \{ -webkit-touch-callout: none; \}/s);
     expect(read('App.xcodeproj/project.pbxproj')).not.toMatch(/Position|SignIn/);
     expect(read('App/App.entitlements')).not.toContain('webcredentials');
     expect(JSON.parse(read('App/capacitor.config.json'))).toMatchObject({packageClassList: ['RequestPlugin']});

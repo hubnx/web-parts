@@ -36,6 +36,15 @@ type Listener = {
   late?: ReturnType<typeof setTimeout>;
 };
 
+/**
+ * Does it now, and again whenever the web view brings this page back as it was, which an iPhone does after a swipe back:
+ * Capacitor forgets who listens to the phone as a page goes.
+ */
+export function nowAndOnReturn<T>(does: () => T): T {
+  addEventListener('pageshow', ({persisted}) => void (persisted && does()));
+  return does();
+}
+
 export function positionBy(phone: PhonePosition): Geolocation {
   /** Those the person allowed, by the number the page knows them by. The phone reads while there is one. */
   const listeners = new Map<number, Listener>();
@@ -86,15 +95,19 @@ export function positionBy(phone: PhonePosition): Geolocation {
     return id;
   }
 
-  phone.addListener('place', place => {
-    latest = place;
-    for (const [id, {options}] of [...listeners]) if (age(place) <= Math.max(options?.maximumAge ?? 0, OldMs)) tell(id, place);
+  const lost = (why: number) => {
+    for (const id of [...listeners.keys()]) tell(id, why);
+  };
+  nowAndOnReturn(() => {
+    phone.addListener('place', place => {
+      latest = place;
+      for (const [id, {options}] of [...listeners]) if (age(place) <= Math.max(options?.maximumAge ?? 0, OldMs)) tell(id, place);
+    });
+    phone.addListener('lost', ({denied}) => lost(denied ? Denied! : Unknown!));
+    // The page before may have left the phone reading, or ended what this one had asked for.
+    if (listeners.size) phone.start().catch(() => lost(Unknown!));
+    else rest();
   });
-  phone.addListener('lost', ({denied}) => {
-    for (const id of [...listeners.keys()]) tell(id, denied ? Denied! : Unknown!);
-  });
-  // A page before this one may have left the phone reading.
-  rest();
 
   return {
     clearWatch,
