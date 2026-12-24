@@ -1,8 +1,16 @@
 import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {runInNewContext} from 'node:vm';
 import {afterAll, describe, expect, it} from 'vitest';
+import type {PhoneApp} from '../settings.ts';
+import {askWebView, updatePage} from './old-web-view.ts';
 import {dressed, dressPages} from './pages.ts';
+
+const app: PhoneApp = {
+  slug: 'example', name: 'hubnx Example', version: '1.0.0', web: {command: 'pnpm build', folder: 'dist'}, icon: 'icon.png',
+  background: {light: '#fafafa', dark: '#101418'}, oldest: {ios: '18.0', android: 26}, turns: true, reasons: {},
+};
 
 const page = (viewport = 'width=device-width, initial-scale=1', html = '<html lang="en">') =>
   `<!doctype html>\n${html}\n<head>\n<meta name="viewport" content="${viewport}" />\n<style>body{color:red}</style></head><body></body></html>`;
@@ -44,21 +52,66 @@ describe('a folder of web files', () => {
   it('has every page dressed and nothing else touched', () => {
     mkdirSync(join(web, 'about'));
     for (const [name, text] of Object.entries(files)) writeFileSync(join(web, name), text);
-    dressPages(web, 'ios');
+    dressPages(web, 'ios', app);
     expect(readFileSync(join(web, 'phone-edges.css'), 'utf8')).toContain('--edge-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));');
     const now = Object.keys(files).filter(name => readFileSync(join(web, name), 'utf8') !== files[name as keyof typeof files]);
     expect(now).toEqual(['index.html', 'about/index.html']);
   });
 
   it('needs a first page, and none of the names the app’s own parts have', () => {
-    expect(() => dressPages(web, 'ios')).toThrow(/^phone-edges\.css: /);
+    expect(() => dressPages(web, 'ios', app)).toThrow(/^phone-edges\.css: /);
     rmSync(join(web, 'phone-edges.css'));
-    expect(() => dressPages(web, 'ios')).toThrow(/^phone-bars\.js: /);
+    expect(() => dressPages(web, 'ios', app)).toThrow(/^phone-bars\.js: /);
     rmSync(join(web, 'phone-bars.js'));
     writeFileSync(join(web, 'index.html'), 'nothing');
-    expect(() => dressPages(web, 'ios')).toThrow(/first page/);
+    expect(() => dressPages(web, 'ios', app)).toThrow(/first page/);
     for (const ours of ['phone-edges.css', 'phone-bars.js']) rmSync(join(web, ours));
     mkdirSync(join(web, 'plugins'));
-    expect(() => dressPages(web, 'ios')).toThrow(/^plugins: /);
+    expect(() => dressPages(web, 'ios', app)).toThrow(/^plugins: /);
+  });
+});
+
+describe('an Android phone whose web view is older than the pages need', () => {
+  const agent = (android: string, chrome: string) =>
+    `Mozilla/5.0 (Linux; Android ${android}; SH-01L; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/${chrome} Mobile Safari/537.36 com.hubnx.example/1.0.0`;
+
+  it('is sent from any page to the one that says what to update, and no other is', () => {
+    const sentTo = (userAgent: string, webView?: number) => {
+      const went: string[] = [];
+      const oldest = webView ? {...app.oldest, webView} : app.oldest;
+      runInNewContext(askWebView({...app, oldest}), {navigator: {userAgent}, location: {replace: (to: string) => went.push(to)}});
+      return went;
+    };
+    expect(sentTo(agent('9', '101.0.4951.61'))).toEqual(['/phone-update.html']);
+    expect(sentTo(agent('9', '113.0.5672.136'))).toEqual(['/phone-update.html']);
+    expect(sentTo(agent('9', '114.0.5735.130'))).toEqual([]);
+    expect(sentTo(agent('16', '133.0.6943.137'), 134)).toEqual(['/phone-update.html']);
+    expect(sentTo('Mozilla/5.0 (Linux; Android 9; no such words)')).toEqual([]);
+  });
+
+  it('is told which of Google’s two parts to update, whatever the address says', () => {
+    const page = updatePage(app);
+    const [, code] = /<script>([^]*)<\/script>/.exec(page)!;
+    const read = (userAgent: string) => {
+      const parts = [...page.matchAll(/<span>([^<]*)/g)].map(([, words]) => ({textContent: words}));
+      const link = {href: /href="([^"]*)"/.exec(page)![1]};
+      runInNewContext(code!, {navigator: {userAgent}, document: {querySelectorAll: () => parts, querySelector: () => link}});
+      return [...parts.map(({textContent}) => textContent), link.href];
+    };
+    const [store, newer] = ['https://play.google.com/store/apps/details?id=', 'Android System WebView'];
+    for (const old of ['8.1.0', '9']) expect(read(agent(old, '101.0.4951.61'))).toEqual(['Chrome', 'Chrome', `${store}com.android.chrome`]);
+    for (const later of ['10', '13']) expect(read(agent(later, '101.0.4951.61'))).toEqual([newer, newer, `${store}com.google.android.webview`]);
+    expect(page).not.toContain('location');
+  });
+
+  it('is asked before all else on each of the app’s pages, but not on that one', () => {
+    const web = mkdtempSync(join(tmpdir(), 'phone-pages-'));
+    writeFileSync(join(web, 'index.html'), page());
+    dressPages(web, 'android', app);
+    const read = (name: string) => readFileSync(join(web, name), 'utf8');
+    expect(read('index.html')).toMatch(/<head>\s*<script src="\/phone-ask\.js"><\/script><link/);
+    expect([read('phone-ask.js'), read('phone-update.html')]).toEqual([askWebView(app), updatePage(app)]);
+    expect(dressed('index.html', page(), 'ios')).not.toContain('phone-ask');
+    rmSync(web, {recursive: true});
   });
 });

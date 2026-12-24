@@ -4,7 +4,9 @@
 
 import {cpSync, existsSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
+import type {PhoneApp} from '../settings.ts';
 import {shellFile} from './app-folder.ts';
+import {AskFile, askWebView, UpdateFile, updatePage} from './old-web-view.ts';
 
 export type Phone = 'ios' | 'android';
 
@@ -17,7 +19,7 @@ ${['top', 'right', 'bottom', 'left'].map(side => `  --edge-${side}: var(--safe-a
 }
 `;
 /** Names the app's own parts have at the top of the web files. Capacitor takes a site's own away without a word. */
-const Taken = [EdgesFile, BarsFile, 'plugins', 'cordova.js', 'cordova_plugins.js'];
+const Taken = [EdgesFile, BarsFile, AskFile, UpdateFile, 'plugins', 'cordova.js', 'cordova_plugins.js'];
 
 /** The tags a page is dressed by. A comment, a script or a style may hold words that look like one, and is passed over whole. */
 const Tags = /<!--[^]*?-->|<(script|style)\b[^]*?<\/\1\s*>|<(html|meta)((?:\s(?:"[^"]*"|'[^']*'|[^'">])*)?)>/gi;
@@ -43,7 +45,8 @@ export function dressed(name: string, page: string, phone: Phone): string {
       return `<html data-phone="${phone}"${attributes}>`;
     }
     if (!NamesViewport.test(attributes) || !Content.test(attributes)) return tag;
-    const link = fitted ? '' : `<link rel="stylesheet" href="/${EdgesFile}"><script src="/${BarsFile}" defer></script>`;
+    const ask = phone === 'android' ? `<script src="/${AskFile}"></script>` : '';
+    const link = fitted ? '' : `${ask}<link rel="stylesheet" href="/${EdgesFile}"><script src="/${BarsFile}" defer></script>`;
     fitted = true;
     return `${link}<meta${attributes.replace(Content, (_: string, before: string, ...values: string[]) => `${before}"${wholeScreen(values.slice(0, 3).find(value => value !== undefined)!)}"`)}>`;
   });
@@ -54,7 +57,7 @@ export function dressed(name: string, page: string, phone: Phone): string {
 }
 
 /** Dresses every page in a folder of web files. */
-export function dressPages(web: string, phone: Phone): void {
+export function dressPages(web: string, phone: Phone, app: PhoneApp): void {
   for (const name of Taken) if (existsSync(join(web, name))) throw new Error(`${name}: a part of the phone app has this name, so a web file can't`);
   writeFileSync(join(web, EdgesFile), Edges);
   cpSync(shellFile('bars.js'), join(web, BarsFile));
@@ -65,4 +68,8 @@ export function dressPages(web: string, phone: Phone): void {
     if (ready !== page) writeFileSync(join(web, name), ready);
     else if (name === 'index.html') throw new Error('index.html: the first page needs an <html> tag');
   }
+  if (phone !== 'android') return;
+  writeFileSync(join(web, AskFile), askWebView(app));
+  // After the app's own pages, since it is dressed as none of them: one that asked would open itself for ever.
+  writeFileSync(join(web, UpdateFile), updatePage(app));
 }

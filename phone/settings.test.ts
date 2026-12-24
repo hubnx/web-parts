@@ -39,6 +39,8 @@ describe('an app’s settings', () => {
     ['oldest.ios', {oldest: {ios: '15.0', android: 26}}],
     ['oldest.ios', {oldest: {ios: '17.0', android: 26}, signsIn: true}],
     ['oldest.android', {oldest: {ios: '18.0', android: 24}}],
+    ['oldest.webView', {oldest: {ios: '18.0', android: 26, webView: 11}}],
+    ['oldest.webView', {oldest: {ios: '18.0', android: 26, webView: 114.5}}],
     ['reasons.location', {reasons: {location: 'Location'}}],
     ['reasons.location', {reasons: {location: ''}}],
     ['opens', {opens: ['word' as 'pdf']}],

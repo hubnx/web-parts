@@ -35,8 +35,11 @@ export type PhoneApp = {
   icon: string;
   /** The page's own background in each theme, shown while the page opens: `#rrggbb`. */
   background: {light: string; dark: string};
-  /** The oldest systems it runs on: iOS as `18.0`, Android as its API level. */
-  oldest: {ios: string; android: number};
+  /**
+   * The oldest systems it runs on: iOS as `18.0`, Android as its API level. `webView` is the oldest Chrome its pages work in, since
+   * Android shows them with a part that is updated apart from the phone: 114, the first with popovers, where nothing is said.
+   */
+  oldest: {ios: string; android: number; webView?: number};
   /** Whether it turns with the phone. On a tablet it always does. */
   turns: boolean;
   /** One entry for each permission it needs, and none for the rest: the shell leaves out what isn't here. */
@@ -54,6 +57,9 @@ export const appId = (app: PhoneApp): string => `com.hubnx.${app.slug}`;
 
 /** The site the app's pages are from, whose links it opens. */
 export const siteHost = (app: PhoneApp): string => `${app.slug}.hubnx.com`;
+
+/** The oldest Chrome an Android app shows its pages with; an older one gets a page that says what to update. */
+export const oldestWebView = (app: PhoneApp): number => app.oldest.webView ?? 114;
 
 /** An iPhone shows about this many letters under an icon. */
 const NameAtMost = 13;
@@ -75,6 +81,7 @@ export function problemsIn(app: PhoneApp): string[] {
   }
   need(/^\d{2}\.\d$/.test(app.oldest.ios) && Number(app.oldest.ios) >= 16, `oldest.ios: 16.0 or later, not "${app.oldest.ios}"`);
   need(Number.isInteger(app.oldest.android) && app.oldest.android >= 26, `oldest.android: an API level of 26 (Android 8) or later, not ${app.oldest.android}`);
+  need(Number.isInteger(oldestWebView(app)) && oldestWebView(app) >= 80, `oldest.webView: a version of Chrome from 80 on, such as 114, not ${oldestWebView(app)}`);
   need(!app.signsIn || Number(app.oldest.ios) >= 17.4, `oldest.ios: 17.4 or later to sign in, not "${app.oldest.ios}"`);
   for (const [what, reason] of Object.entries(app.reasons)) {
     need(/^\p{L}[^]{19,}\.$/u.test(reason), `reasons.${what}: a whole sentence a person can decide on, not "${reason}"`);

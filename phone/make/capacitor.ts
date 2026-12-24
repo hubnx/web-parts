@@ -23,7 +23,7 @@ export function startProject({app, web, builds}: Making, phone: Phone, config: {
   // Links followed, since what comes next is written into the copy. A web server's own files, `.well-known` say, stay behind:
   // they mean nothing in an app, and Android's tools leave out any name that starts with a dot.
   cpSync(web, join(work, 'www'), {recursive: true, dereference: true, filter: from => from === web || !basename(from).startsWith('.')});
-  dressPages(join(work, 'www'), phone);
+  dressPages(join(work, 'www'), phone, app);
   const versionOf = (name: string) => (JSON.parse(readFileSync(join(packages, name, 'package.json'), 'utf8')) as {version: string}).version;
   const dependencies = Object.fromEntries(['@capacitor/core', `@capacitor/${phone}`].map(name => [name, versionOf(name)]));
   writeFileSync(join(work, 'package.json'), JSON.stringify({name: app.slug, private: true, dependencies}, null, 2));

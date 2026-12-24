@@ -28,7 +28,7 @@ const app: PhoneApp = {
   web: {command: 'pnpm build', folder: 'dist'},
   icon: 'phone/icon.png', // 1024 × 1024 pixels, no transparency
   background: {light: '#ffffff', dark: '#101418'}, // the page's own, shown while it opens
-  oldest: {ios: '18.0', android: 26},
+  oldest: {ios: '18.0', android: 26}, // and webView, the oldest Chrome its pages work in on Android: 114 unless you say otherwise
   turns: true, // a tablet always turns
   reasons: {location: 'Example shows where you stand on its map.'}, // one for each permission it needs, none for the rest
   signsIn: true, // only where people sign in on an iPhone
@@ -147,6 +147,9 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
   ```
 
 - A link to anywhere else opens in the phone's browser.
+- **An old web view gets a plain page that says what to update.** Android shows your pages with Chrome or Android System WebView,
+  which Google Play updates apart from the phone. `oldest.webView` is the oldest that shows them right, and 114, the first with
+  popovers, is what you get unless you say otherwise: try your site in that one (Chrome for Testing has them from 113 on).
 
 ## Changing it
 

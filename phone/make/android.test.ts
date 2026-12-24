@@ -107,7 +107,7 @@ describe('the Android project', () => {
     // What Gradle would leave: the assets under base/assets, in a zip.
     const [built, bundle, stage] = [join(folder, 'built.aab'), join(folder, 'whole.aab'), join(folder, 'stage')];
     const pack = () => (rmSync(built, {force: true}), execFileSync('zip', ['-q', '-r', '-D', built, 'base'], {cwd: stage}));
-    const others = ['phone-edges.css', 'phone-bars.js', 'cordova.js', 'cordova_plugins.js', 'built-as-com.hubnx.example-2.3.4-411'];
+    const others = ['phone-edges.css', 'phone-bars.js', 'phone-ask.js', 'phone-update.html', 'cordova.js', 'cordova_plugins.js', 'built-as-com.hubnx.example-2.3.4-411'];
     put(stage, Object.fromEntries([...Object.keys(pages), ...others].map(name => [`base/assets/public/${name}`, ''])));
     pack();
     const waiting = pagesOf(join(folder, 'filled'));
