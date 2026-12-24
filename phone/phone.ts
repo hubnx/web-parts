@@ -62,6 +62,8 @@ export const notices = phone !== 'ios' ? null : {
    * at a press. Once they are on, call it at every start: Apple may give another address.
    */
   address: async (): Promise<string | null> => (await inApp)!.noticesAddress(),
+  /** Takes down those that still show: whoever they were for has signed out. */
+  clear: async (): Promise<void> => (await inApp)!.clearNotices(),
 };
 
 /**

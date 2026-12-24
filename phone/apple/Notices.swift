@@ -9,7 +9,8 @@ final class NoticesPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
     let jsName = "Notices"
     let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "state", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "ask", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "ask", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "clear", returnType: CAPPluginReturnPromise)
     ]
     private var asking: [CAPPluginCall] = []
 
@@ -46,6 +47,12 @@ final class NoticesPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
                 }
             }
         }
+    }
+
+    /// Those that came and still show, gone from the phone's list and its locked screen.
+    @objc func clear(_ call: CAPPluginCall) {
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        call.resolve()
     }
 
     private func answer(_ with: (CAPPluginCall) -> Void) {

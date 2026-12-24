@@ -87,7 +87,7 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
 | `share({title, text, url, files})` | The phone's share sheet | The browser's own; `false` where there is none for these, for a Copy or a Save button to take over |
 | `save(file)` | Always a new file. Android: with the phone's downloads, under its own name, or beside one that has it: `a-list (1).txt`; a picture among them is in its library too. The phone shows nothing of it, so say where it went. iPhone: the share sheet, with Photos and Files in it; `false` when they closed it. Android 8 and 9: the share sheet too, and always `false`, since it never says what became of the file | A download |
 | `onOpened(heard)` | Hears each file a person opens with the app from another one, as a promise of it, for the kinds the settings name: `opens: ['pdf', 'image', 'video', 'audio']` | Never calls back |
-| `notices` | On an iPhone `state()` and `address()`, for its notices (below); on Android `null`: no web view there has any, so an app that lives by them is better one of Google's Trusted Web Activities, whose pages Chrome draws | `null`: the web's own push does it |
+| `notices` | On an iPhone `state()`, `address()` and `clear()`, for its notices (below); on Android `null`: no web view there has any, so an app that lives by them is better one of Google's Trusted Web Activities, whose pages Chrome draws | `null`: the web's own push does it |
 | `phoneFetch(address, options)` | On an iPhone, sent by the phone itself: `/api/me` to the app's own site, with its cookies; to any other site without | `fetch` |
 | `signIn(start, end)` | On an iPhone, in the phone's own browser over the app (below); `false` when they closed it. None on Android yet | The page goes to `start` |
 | `navigator.geolocation` | Asks the person in the app's own words, once `reasons.location` is there | The browser's own |
@@ -118,7 +118,7 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
   takes `navigator.geolocation` over a moment after the page's first script.
 - **An iPhone's notices** need `notices: true` in the settings, the push capability on the App ID and Apple's push key on your
   server. `notices.address()` asks the person, so call it at a press, and gives the phone's address, or `null` when they said no.
-  Your server sends to it as below, and a press on the notice opens its `page`. An address Apple answers with 410 is gone.
+  Your server sends to it as below, and a press on the notice opens its `page`. An address Apple answers with 410 is gone. When the person signs out, `notices.clear()` takes down those that still show.
 
   ```jsonc
   // POST https://api.push.apple.com/3/device/<address>, by HTTP/2, with apns-topic: com.hubnx.example and apns-push-type: alert

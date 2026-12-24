@@ -186,6 +186,11 @@ describe('notices', () => {
     answer = undefined;
     expect(await notices!.address()).toBeNull();
   });
+
+  it('come down when whoever they were for signs out', async () => {
+    await (await onPage('ios')).notices!.clear();
+    expect(asked.map(([name]) => name).filter(name => name.startsWith('Notices.'))).toEqual(['Notices.clear']);
+  });
 });
 
 describe('signing in', () => {
