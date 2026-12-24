@@ -150,6 +150,7 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
 - **An old web view gets a plain page that says what to update.** Android shows your pages with Chrome or Android System WebView,
   which Google Play updates apart from the phone. `oldest.webView` is the oldest that shows them right, and 114, the first with
   popovers, is what you get unless you say otherwise: try your site in that one (Chrome for Testing has them from 113 on).
+  Once the phone has a newer one, that page goes on to your app.
 
 ## Changing it
 

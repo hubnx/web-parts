@@ -77,13 +77,15 @@ describe('an Android phone whose web view is older than the pages need', () => {
   const agent = (android: string, chrome: string) =>
     `Mozilla/5.0 (Linux; Android ${android}; SH-01L; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/${chrome} Mobile Safari/537.36 com.hubnx.example/1.0.0`;
 
+  const sentTo = (userAgent: string, webView?: number, from = page()) => {
+    const went: string[] = [];
+    const oldest = webView ? {...app.oldest, webView} : app.oldest;
+    const documentElement = {hasAttribute: (name: string) => /<html[^>]*>/.exec(from)![0].includes(` ${name}`)};
+    runInNewContext(askWebView({...app, oldest}), {navigator: {userAgent}, document: {documentElement}, location: {replace: (to: string) => went.push(to)}});
+    return went;
+  };
+
   it('is sent from any page to the one that says what to update, and no other is', () => {
-    const sentTo = (userAgent: string, webView?: number) => {
-      const went: string[] = [];
-      const oldest = webView ? {...app.oldest, webView} : app.oldest;
-      runInNewContext(askWebView({...app, oldest}), {navigator: {userAgent}, location: {replace: (to: string) => went.push(to)}});
-      return went;
-    };
     expect(sentTo(agent('9', '101.0.4951.61'))).toEqual(['/phone-update.html']);
     expect(sentTo(agent('9', '113.0.5672.136'))).toEqual(['/phone-update.html']);
     expect(sentTo(agent('9', '114.0.5735.130'))).toEqual([]);
@@ -91,18 +93,29 @@ describe('an Android phone whose web view is older than the pages need', () => {
     expect(sentTo('Mozilla/5.0 (Linux; Android 9; no such words)')).toEqual([]);
   });
 
-  it('is told which of Google’s two parts to update, whatever the address says', () => {
+  it('stays on that page, which any other phone leaves for the app', () => {
+    const from = updatePage(app);
+    expect(from).toMatch(/<script src="\/phone-ask\.js"><\/script>[^]*<body>/);
+    expect(sentTo(agent('9', '101.0.4951.61'), undefined, from)).toEqual([]);
+    expect(sentTo(agent('9', '138.0.7204.179'), undefined, from)).toEqual(['/']);
+    expect(sentTo('Mozilla/5.0 (Linux; Android 9; no such words)', undefined, from)).toEqual(['/']);
+  });
+
+  it('is told which of Google’s two parts to update, whatever the address says, in colours an app can’t change', () => {
     const page = updatePage(app);
+    expect(updatePage({...app, background: {light: '#111111', dark: '#eeeeee'}})).toBe(page);
     const [, code] = /<script>([^]*)<\/script>/.exec(page)!;
     const read = (userAgent: string) => {
       const parts = [...page.matchAll(/<span>([^<]*)/g)].map(([, words]) => ({textContent: words}));
-      const link = {href: /href="([^"]*)"/.exec(page)![1]};
-      runInNewContext(code!, {navigator: {userAgent}, document: {querySelectorAll: () => parts, querySelector: () => link}});
-      return [...parts.map(({textContent}) => textContent), link.href];
+      const button = {href: /class="button" href="([^"]*)"/.exec(page)![1]};
+      const found = {'.button': button, '[hidden]': {removeAttribute: () => parts.push({textContent: 'if Chrome is off'})}};
+      runInNewContext(code!, {navigator: {userAgent}, document: {querySelectorAll: () => parts, querySelector: (which: keyof typeof found) => found[which]}});
+      return [...parts.map(({textContent}) => textContent), button.href];
     };
     const [store, newer] = ['https://play.google.com/store/apps/details?id=', 'Android System WebView'];
-    for (const old of ['8.1.0', '9']) expect(read(agent(old, '101.0.4951.61'))).toEqual(['Chrome', 'Chrome', `${store}com.android.chrome`]);
+    for (const old of ['8.1.0', '9']) expect(read(agent(old, '101.0.4951.61'))).toEqual(['Chrome', 'Chrome', 'if Chrome is off', `${store}com.android.chrome`]);
     for (const later of ['10', '13']) expect(read(agent(later, '101.0.4951.61'))).toEqual([newer, newer, `${store}com.google.android.webview`]);
+    expect(page).toMatch(/<p hidden>If Chrome is switched off on your phone, update <a href="[^"]*=com\.google\.android\.webview">/);
     expect(page).not.toContain('location');
   });
 
@@ -114,9 +127,12 @@ describe('an Android phone whose web view is older than the pages need', () => {
     expect(read('index.html')).toMatch(/<head>\s*<script src="\/phone-ask\.js"><\/script><link/);
     expect([read('phone-ask.js'), read('phone-update.html')]).toEqual([askWebView(app), updatePage(app)]);
     expect(dressed('index.html', page(), 'ios')).not.toContain('phone-ask');
-    for (const ours of ['phone-edges.css', 'phone-bars.js', 'phone-ask.js']) rmSync(join(web, ours));
-    expect(() => dressPages(web, 'android', app)).toThrow(/^phone-update\.html: /);
-    dressPages(web, 'ios', app);
+    for (const ours of ['phone-ask.js', 'phone-update.html']) {
+      for (const shell of ['phone-edges.css', 'phone-bars.js']) rmSync(join(web, shell));
+      expect(() => dressPages(web, 'android', app)).toThrow(`${ours}: `);
+      dressPages(web, 'ios', app);
+      rmSync(join(web, ours));
+    }
     rmSync(web, {recursive: true});
   });
 });
