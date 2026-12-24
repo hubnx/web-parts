@@ -1,4 +1,4 @@
-import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {runInNewContext} from 'node:vm';
@@ -9,7 +9,7 @@ import {dressed, dressPages} from './pages.ts';
 
 const app: PhoneApp = {
   slug: 'example', name: 'hubnx Example', version: '1.0.0', web: {command: 'pnpm build', folder: 'dist'}, icon: 'icon.png',
-  background: {light: '#fafafa', dark: '#101418'}, oldest: {ios: '18.0', android: 26}, turns: true, reasons: {},
+  background: {light: '#ffffff', dark: '#101418'}, oldest: {ios: '18.0', android: 26}, turns: true, reasons: {},
 };
 
 const page = (viewport = 'width=device-width, initial-scale=1', html = '<html lang="en">') =>
@@ -56,6 +56,8 @@ describe('a folder of web files', () => {
     expect(readFileSync(join(web, 'phone-edges.css'), 'utf8')).toContain('--edge-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));');
     const now = Object.keys(files).filter(name => readFileSync(join(web, name), 'utf8') !== files[name as keyof typeof files]);
     expect(now).toEqual(['index.html', 'about/index.html']);
+    // No page that names Android goes into an iPhone app.
+    expect(readdirSync(web).sort()).toEqual(['about', 'google1234.html', 'index.html', 'phone-bars.js', 'phone-edges.css', 'words.txt']);
   });
 
   it('needs a first page, and none of the names the app’s own parts have', () => {
@@ -112,6 +114,9 @@ describe('an Android phone whose web view is older than the pages need', () => {
     expect(read('index.html')).toMatch(/<head>\s*<script src="\/phone-ask\.js"><\/script><link/);
     expect([read('phone-ask.js'), read('phone-update.html')]).toEqual([askWebView(app), updatePage(app)]);
     expect(dressed('index.html', page(), 'ios')).not.toContain('phone-ask');
+    for (const ours of ['phone-edges.css', 'phone-bars.js', 'phone-ask.js']) rmSync(join(web, ours));
+    expect(() => dressPages(web, 'android', app)).toThrow(/^phone-update\.html: /);
+    dressPages(web, 'ios', app);
     rmSync(web, {recursive: true});
   });
 });

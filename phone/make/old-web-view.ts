@@ -15,17 +15,17 @@ export const askWebView = (app: PhoneApp): string => `(function () {
 `;
 
 /** It names Google's own two parts and takes nothing from its address, which any other app can choose. */
-export const updatePage = ({name, background}: PhoneApp): string => `<!doctype html>
+export const updatePage = ({name}: PhoneApp): string => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${name}</title>
 <style>
-  body { max-width: 34em; margin: 0 auto; padding: 72px 24px 24px; background: ${background.light}; color: #111; font: 18px/1.5 system-ui, sans-serif; }
+  body { max-width: 34em; margin: 0 auto; padding: 72px 24px 24px; background: #fff; color: #111; font: 18px/1.5 system-ui, sans-serif; }
   h1 { font-size: 26px; line-height: 1.25; }
   a { display: inline-block; padding: 12px 20px; border: 2px solid; border-radius: 10px; color: inherit; font-weight: 600; text-decoration: none; }
-  @media (prefers-color-scheme: dark) { body { background: ${background.dark}; color: #eee; } }
+  @media (prefers-color-scheme: dark) { body { background: #111; color: #eee; } }
 </style>
 </head>
 <body>

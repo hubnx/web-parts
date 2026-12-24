@@ -48,7 +48,7 @@ export default app;
 - **`ios` and `android` build a commit, never a changed folder**, and say which. The build's number is the count of commits.
 - **The app holds the web build's files**, all but those whose name starts with a dot (`.well-known`): they mean nothing in an app.
   `plugins/`, `cordova.js`, `cordova_plugins.js`, `phone-edges.css` and `phone-bars.js` at its top are the app's own names, and
-  are refused.
+  are refused; for Android `phone-ask.js` and `phone-update.html` too.
 - **`android --by '<command>'`** has your command build it in Gradle's place, on another machine say. It runs in the project's
   folder and must leave `android/app/build/outputs/bundle/release/app-release.aab` there. That folder holds all that Gradle
   needs in `android/` and `capacitor-android/`, and the app's web files by name alone, each one empty: their contents go in

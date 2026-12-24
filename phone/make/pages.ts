@@ -19,7 +19,8 @@ ${['top', 'right', 'bottom', 'left'].map(side => `  --edge-${side}: var(--safe-a
 }
 `;
 /** Names the app's own parts have at the top of the web files. Capacitor takes a site's own away without a word. */
-const Taken = [EdgesFile, BarsFile, AskFile, UpdateFile, 'plugins', 'cordova.js', 'cordova_plugins.js'];
+const Taken = [EdgesFile, BarsFile, 'plugins', 'cordova.js', 'cordova_plugins.js'];
+const TakenOnAndroid = [AskFile, UpdateFile];
 
 /** The tags a page is dressed by. A comment, a script or a style may hold words that look like one, and is passed over whole. */
 const Tags = /<!--[^]*?-->|<(script|style)\b[^]*?<\/\1\s*>|<(html|meta)((?:\s(?:"[^"]*"|'[^']*'|[^'">])*)?)>/gi;
@@ -58,7 +59,8 @@ export function dressed(name: string, page: string, phone: Phone): string {
 
 /** Dresses every page in a folder of web files. */
 export function dressPages(web: string, phone: Phone, app: PhoneApp): void {
-  for (const name of Taken) if (existsSync(join(web, name))) throw new Error(`${name}: a part of the phone app has this name, so a web file can't`);
+  const taken = phone === 'android' ? [...Taken, ...TakenOnAndroid] : Taken;
+  for (const name of taken) if (existsSync(join(web, name))) throw new Error(`${name}: a part of the phone app has this name, so a web file can't`);
   writeFileSync(join(web, EdgesFile), Edges);
   cpSync(shellFile('bars.js'), join(web, BarsFile));
   for (const name of readdirSync(web, {recursive: true, encoding: 'utf8'})) {
