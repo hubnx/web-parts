@@ -157,3 +157,5 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
 - **Capacitor stays at 8 for now**: 9 needs Xcode 27, which runs on no Intel Mac.
 - The tests make real projects from the installed Capacitor's templates, so a new version whose files moved stops there first.
 - `make/in-page.js` goes into the copy that `check` opens, and into no app people get.
+- Before a push, `pnpm typecheck && pnpm test` in the repository's root, as GitHub runs them: this folder has a type check of its
+  own, which `tsc` in the root passes over.

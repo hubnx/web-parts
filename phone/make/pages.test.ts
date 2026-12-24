@@ -80,7 +80,7 @@ describe('an Android phone whose web view is older than the pages need', () => {
   const sentTo = (userAgent: string, webView?: number, from = page()) => {
     const went: string[] = [];
     const oldest = webView ? {...app.oldest, webView} : app.oldest;
-    const marks = /<html([^>]*)>/.exec(from)![1].split(/[\s=]+/);
+    const marks = /<html([^>]*)>/.exec(from)![1]!.split(/[\s=]+/);
     const documentElement = {hasAttribute: (name: string) => marks.includes(name)};
     runInNewContext(askWebView({...app, oldest}), {navigator: {userAgent}, document: {documentElement}, location: {replace: (to: string) => went.push(to)}});
     return went;
