@@ -80,7 +80,8 @@ describe('an Android phone whose web view is older than the pages need', () => {
   const sentTo = (userAgent: string, webView?: number, from = page()) => {
     const went: string[] = [];
     const oldest = webView ? {...app.oldest, webView} : app.oldest;
-    const documentElement = {hasAttribute: (name: string) => /<html[^>]*>/.exec(from)![0].includes(` ${name}`)};
+    const marks = /<html([^>]*)>/.exec(from)![1].split(/[\s=]+/);
+    const documentElement = {hasAttribute: (name: string) => marks.includes(name)};
     runInNewContext(askWebView({...app, oldest}), {navigator: {userAgent}, document: {documentElement}, location: {replace: (to: string) => went.push(to)}});
     return went;
   };
@@ -119,7 +120,7 @@ describe('an Android phone whose web view is older than the pages need', () => {
     expect(page).not.toContain('location');
   });
 
-  it('is asked before all else on each of the app’s pages, but not on that one', () => {
+  it('is asked before all else on each of the app’s pages', () => {
     const web = mkdtempSync(join(tmpdir(), 'phone-pages-'));
     writeFileSync(join(web, 'index.html'), page());
     dressPages(web, 'android', app);

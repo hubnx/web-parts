@@ -72,6 +72,6 @@ export function dressPages(web: string, phone: Phone, app: PhoneApp): void {
   }
   if (phone !== 'android') return;
   writeFileSync(join(web, AskFile), askWebView(app));
-  // After the app's own pages, since it is dressed as none of them: one that asked would open itself for ever.
+  // After the app's own pages, since it is dressed as none of them: it asks by itself, and wants nothing else of the shell's.
   writeFileSync(join(web, UpdateFile), updatePage(app));
 }

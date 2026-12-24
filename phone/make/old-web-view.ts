@@ -12,14 +12,14 @@ const Store = 'https://play.google.com/store/apps/details?id=';
  * app where there is nothing to update: a link to it opens it on any phone, and an update can come while it stands open. */
 export const askWebView = (app: PhoneApp): string => `(function () {
   var chrome = /Chrome\\/(\\d+)/.exec(navigator.userAgent);
-  var old = !!chrome && Number(chrome[1]) < ${oldestWebView(app)}, told = document.documentElement.hasAttribute('data-update');
+  var old = !!chrome && Number(chrome[1]) < ${oldestWebView(app)}, told = document.documentElement.hasAttribute('data-phone-update');
   if (old !== told) location.replace(told ? '/' : '/${UpdateFile}');
 })();
 `;
 
 /** It names Google's own two parts and takes nothing from its address, which any other app can choose. */
 export const updatePage = ({name}: PhoneApp): string => `<!doctype html>
-<html lang="en" data-update>
+<html lang="en" data-phone-update>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

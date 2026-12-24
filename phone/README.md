@@ -72,7 +72,7 @@ export default app;
 
 ## In a page
 
-On its way into the app, and never on the site, every page gets `<html data-phone="ios">` or `"android"`, the whole of the
+On its way into the app, and never on the site, every page gets `<html data-phone="ios">` or `"android"` (attributes there that begin with `data-phone` are the shell's), the whole of the
 screen, and four lengths: how far the phone's clock, camera and home bar reach into it.
 
 ```css
