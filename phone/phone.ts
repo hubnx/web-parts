@@ -62,8 +62,14 @@ export const notices = phone !== 'ios' ? null : {
    * at a press. Once they are on, call it at every start: Apple may give another address.
    */
   address: async (): Promise<string | null> => (await inApp)!.noticesAddress(),
-  /** Takes down those that still show: whoever they were for has signed out. */
+  /** Only takes down those that still show; more may come. */
   clear: async (): Promise<void> => (await inApp)!.clearNotices(),
+  /**
+   * None comes to this phone any more, whatever a server still sends to its address, and none still shows. For a sign-out, and for
+   * each start at which this phone isn't known to be on for whoever is signed in now. `state()` stays as it is, since the person's
+   * yes does, and `address()` turns them on again.
+   */
+  off: async (): Promise<void> => (await inApp)!.noticesOff(),
 };
 
 /**

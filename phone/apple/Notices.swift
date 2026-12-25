@@ -10,9 +10,13 @@ final class NoticesPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
     let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "state", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "ask", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "clear", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "clear", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "off", returnType: CAPPluginReturnPromise)
     ]
+    /// Those who wait for Apple's address, and how often `off` came: an `ask` that began before the last one turns nothing on.
     private var asking: [CAPPluginCall] = []
+    private var offs = 0
+    private static let turnedOff = "Turned off before Apple gave an address"
 
     override func load() {
         bridge?.notificationRouter.pushNotificationHandler = self
@@ -35,15 +39,19 @@ final class NoticesPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
 
     /// Asks the person, once: the phone remembers the answer. The address is Apple's, which may give another one later.
     @objc func ask(_ call: CAPPluginCall) {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { allowed, _ in
-            DispatchQueue.main.async { [self] in
-                guard allowed else { return call.resolve() }
-                asking.append(call)
-                UIApplication.shared.registerForRemoteNotifications()
-                // Without a network Apple says nothing at all, and the page would wait until there is one.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [self] in
-                    guard let waiting = asking.firstIndex(where: { $0 === call }) else { return }
-                    asking.remove(at: waiting).reject("Apple gave no address in 20 seconds")
+        DispatchQueue.main.async { [self] in
+            let before = offs
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { allowed, _ in
+                DispatchQueue.main.async { [self] in
+                    guard allowed else { return call.resolve() }
+                    guard offs == before else { return call.reject(Self.turnedOff) }
+                    asking.append(call)
+                    UIApplication.shared.registerForRemoteNotifications()
+                    // Without a network Apple says nothing at all, and the page would wait until there is one.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [self] in
+                        guard let waiting = asking.firstIndex(where: { $0 === call }) else { return }
+                        asking.remove(at: waiting).reject("Apple gave no address in 20 seconds")
+                    }
                 }
             }
         }
@@ -53,6 +61,17 @@ final class NoticesPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProto
     @objc func clear(_ call: CAPPluginCall) {
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
         call.resolve()
+    }
+
+    /// None comes to this phone any more, whatever a server still sends to it, and none that came still shows. Apple names it for
+    /// somebody who signs out. An `ask` turns them on again.
+    @objc func off(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { [self] in
+            offs += 1
+            UIApplication.shared.unregisterForRemoteNotifications()
+            answer { $0.reject(Self.turnedOff) }
+            clear(call)
+        }
     }
 
     private func answer(_ with: (CAPPluginCall) -> Void) {

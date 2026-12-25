@@ -64,10 +64,11 @@ export async function onOpened(heard: (file: Promise<File>) => void): Promise<vo
 }
 
 /** The iPhone's side, apple/Notices.swift. It answers `ask` with nothing when the person said no. */
-const Notices = registerPlugin<{state(): Promise<{state: NoticesState}>; ask(): Promise<{address: string} | undefined>; clear(): Promise<void>}>('Notices');
+const Notices = registerPlugin<{state(): Promise<{state: NoticesState}>; ask(): Promise<{address: string} | undefined>; clear(): Promise<void>; off(): Promise<void>}>('Notices');
 export const noticesState = async (): Promise<NoticesState> => (await Notices.state()).state;
 export const noticesAddress = async (): Promise<string | null> => (await Notices.ask())?.address ?? null;
 export const clearNotices = async (): Promise<void> => void (await Notices.clear());
+export const noticesOff = async (): Promise<void> => void (await Notices.off());
 
 /** The iPhone's side, apple/SignIn.swift. It answers nothing when the person closed the browser. */
 const SignIn = registerPlugin<{open(way: {start: string; end: string}): Promise<{page: string} | undefined>}>('SignIn');

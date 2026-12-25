@@ -191,6 +191,11 @@ describe('notices', () => {
     await (await onPage('ios')).notices!.clear();
     expect(asked.map(([name]) => name).filter(name => name.startsWith('Notices.'))).toEqual(['Notices.clear']);
   });
+
+  it('are turned off by the phone itself', async () => {
+    await (await onPage('ios')).notices!.off();
+    expect(asked.map(([name]) => name).filter(name => name.startsWith('Notices.'))).toEqual(['Notices.off']);
+  });
 });
 
 describe('signing in', () => {
