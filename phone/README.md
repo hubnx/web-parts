@@ -32,6 +32,7 @@ const app: PhoneApp = {
   turns: true, // a tablet always turns
   reasons: {location: 'Example shows where you stand on its map.'}, // one for each permission it needs, none for the rest
   signsIn: true, // only where people sign in on an iPhone
+  models: true, // only where its Android app has the phone run its AI models: `models`, below
 };
 
 export default app;
@@ -79,7 +80,7 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
 [data-phone] .header { padding-top: var(--edge-top, 0px); } /* and --edge-right, --edge-bottom, --edge-left */
 ```
 
-`import {notices, onOpened, phone, phoneFetch, save, share, signIn} from '@hubnx/phone'`:
+`import {models, notices, onOpened, phone, phoneFetch, save, share, signIn} from '@hubnx/phone'`:
 
 | | In the app | In a browser |
 |---|---|---|
@@ -88,6 +89,7 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
 | `save(file)` | Always a new file. Android: with the phone's downloads, under its own name, or beside one that has it: `a-list (1).txt`; a picture among them is in its library too. The phone shows nothing of it, so say where it went. iPhone: the share sheet, with Photos and Files in it; `false` when they closed it. Android 8 and 9: the share sheet too, and always `false`, since it never says what became of the file | A download |
 | `onOpened(heard)` | Hears each file a person opens with the app from another one, as a promise of it, for the kinds the settings name: `opens: ['pdf', 'image', 'video', 'audio']` | Never calls back |
 | `notices` | On an iPhone `state()`, `address()`, `clear()` and `off()`, for its notices (below); on Android `null`: no web view there has any, so an app that lives by them is better one of Google's Trusted Web Activities, whose pages Chrome draws | `null`: the web's own push does it |
+| `models` | On Android, where the settings say `models: true`: `open({steps, weights})` opens an ONNX model, its `steps` a file among the app's pages (`'/models/x/model.onnx'`) or bytes, its `weights` such files by the names the model gives them. It has `inputs`, `outputs`, `run(inputs)` and `close()`; numbers cross as bytes, `float32` or `float16`. `null` on an iPhone | `null`: the page runs its own |
 | `phoneFetch(address, options)` | On an iPhone, sent by the phone itself: `/api/me` to the app's own site, with its cookies; to any other site without | `fetch` |
 | `signIn(start, end)` | On an iPhone, in the phone's own browser over the app (below); `false` when they closed it. None on Android yet | The page goes to `start` |
 | `navigator.geolocation` | Asks the person in the app's own words, once `reasons.location` is there | The browser's own |
@@ -101,6 +103,8 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
   `phoneFetch`, and for what the server answers alone: in the place of `window.fetch` it would ask the site for the app's own files
   too. Android's pages keep the site's address, which has a price: `/api/me` there is asked of the app's own files, never of the
   site, so an app that needs its own server has no Android version yet.
+- **A model in an Android app** is run by the phone, outside the page: on a phone with 4 GB the web view has no room for one. ONNX
+  Runtime for Android does it, in its version 1.28.0 and no later one: from 1.29.0 on its makers' builds send usage data to them.
 - **Signing in on an iPhone** goes the site's own way: `signIn('/api/sign-in?back=/me/', '/api/signed-in')`. The phone asks the site
   for `start`, opens the page it redirects to in its own browser, waits for that to come to `end`, asks the site for the whole of
   that address, and opens the page it redirects to in the app. So the site needs nothing new but its name for the app

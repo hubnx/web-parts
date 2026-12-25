@@ -25,6 +25,7 @@ const app: PhoneApp = {
   opens: ['pdf', 'image'],
 };
 const pages = {
+  'licenses/index.html': '<!doctype html><html><head><meta name="viewport" content="width=device-width"></head><ul class="license-list"><li><details><summary><strong>@hubnx/phone</strong></summary></details></li></ul></html>',
   'index.html': '<!doctype html><html><head><meta name="viewport" content="width=device-width"></head></html>',
   'about/index.html': '<!doctype html><html><head><meta name="viewport" content="width=device-width"><title>About</title></head></html>',
   'assets/main.js': 'const key = "a map key";',

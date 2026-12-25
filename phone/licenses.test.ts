@@ -1,6 +1,7 @@
 // What an app's licenses page (../licenses.ts) says of this package: MIT, Apache and the rest ask for their notices
 // wherever their code goes, and a package without its own stops an app's build.
 
+import {createHash} from 'node:crypto';
 import {cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -50,10 +51,12 @@ it('says them of an app alone: a site that has web-parts carries none of it', ()
 });
 
 it('shows ONNX Runtime’s notices only in an Android app whose settings say models, never on an iPhone', () => {
-  const modelsNotices = readFileSync(join(here, 'NOTICES-models.md'), 'utf8');
+  const modelsNotices = readFileSync(join(here, 'models-notices.md'), 'utf8');
   expect(modelsNotices).toContain('ONNX Runtime, copyright Microsoft Corporation, MIT');
   expect(modelsNotices).toContain('Permission is hereby granted, free of charge');
-  expect(modelsNotices.trimEnd().split('\n').at(-1)).toBe("<!-- ONNX Runtime's own list of others' work follows here -->");
+  // Whole: the license, then its makers' own list of others' work (ThirdPartyNotices.txt at v1.28.0). A new version brings a new one.
+  expect(modelsNotices).toContain("# Others' work in ONNX Runtime 1.28.0");
+  expect(createHash('sha256').update(modelsNotices).digest('hex')).toBe('6690ff6b664243c0f051be2c356c9509c2dfdc58b68130ca915fc265c978895b');
 
   const listed = shippedPackages([join(app, 'node_modules/@hubnx/phone/phone.ts')], {buildFolder: app});
   const own = {name: '@hubnx/phone', license: 'MIT', text: readFileSync(join(here, 'NOTICES.md'), 'utf8')};
@@ -63,19 +66,24 @@ it('shows ONNX Runtime’s notices only in an Android app whose settings say mod
   const androidWithout = dressed('licenses/index.html', page, 'android', {models: false});
   const iPhoneWith = dressed('licenses/index.html', page, 'ios', {models: true});
 
-  expect(androidWith).toContain('ONNX Runtime, copyright Microsoft Corporation, MIT');
-  expect(androidWith).toContain('Permission is hereby granted, free of charge');
+  // Every line of it, once.
+  const inPage = modelsNotices.trim().replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+  expect(androidWith.split(inPage)).toHaveLength(2);
   expect(androidWith.indexOf('END OF TERMS AND CONDITIONS')).toBeLessThan(androidWith.indexOf('ONNX Runtime, copyright Microsoft Corporation, MIT'));
   expect(androidWithout).not.toContain('ONNX Runtime');
   expect(iPhoneWith).not.toContain('ONNX Runtime');
   expect(iPhoneWith).not.toMatch(/android/i);
+});
 
-  // Even if `shippedPackages` already picked up NOTICES-models.md from node_modules/@hubnx/phone, only Android with models keeps it (once).
-  const both = {...own, notices: [readFileSync(join(here, 'NOTICES-models.md'), 'utf8').trim(), readFileSync(join(here, 'NOTICES.md'), 'utf8').trim()], version: '0.1.0'};
-  const bundledPage = `<!doctype html><html><meta name="viewport" content="width=device-width">${renderLicenses([...listed, both])}</html>`;
-  const bundledWith = dressed('licenses/index.html', bundledPage, 'android', {models: true});
-  expect(bundledWith.split('ONNX Runtime, copyright Microsoft Corporation, MIT')).toHaveLength(2);
-  expect(bundledWith.indexOf('END OF TERMS AND CONDITIONS')).toBeLessThan(bundledWith.indexOf('ONNX Runtime, copyright Microsoft Corporation, MIT'));
-  expect(dressed('licenses/index.html', bundledPage, 'android', {models: false})).not.toContain('ONNX Runtime');
-  expect(dressed('licenses/index.html', bundledPage, 'ios', {models: true})).not.toContain('ONNX Runtime');
+it('keeps them off a site’s own licenses page: the shell ships there too, ONNX Runtime for Android does not', () => {
+  const site = mkdtempSync(join(tmpdir(), 'phone-licenses-site-'));
+  try {
+    const root = join(site, 'node_modules', '@hubnx', 'phone');
+    cpSync(here, root, {recursive: true, filter: from => !/node_modules|\.git/.test(from)});
+    const shell = shippedPackages([join(root, 'phone.ts')], {buildFolder: site}).find(({name}) => name === '@hubnx/phone');
+    expect(shell!.notices.join('\n')).toContain('Apache Cordova');
+    expect(shell!.notices.join('\n')).not.toContain('ONNX Runtime');
+  } finally {
+    rmSync(site, {recursive: true, force: true});
+  }
 });

@@ -120,6 +120,15 @@ describe('an Android phone whose web view is older than the pages need', () => {
     expect(page).not.toContain('location');
   });
 
+  it('stops an app that carries ONNX Runtime when no page shows its notices', () => {
+    const web = mkdtempSync(join(tmpdir(), 'phone-pages-'));
+    writeFileSync(join(web, 'index.html'), page());
+    expect(() => dressPages(web, 'android', {...app, models: true})).toThrow(/^models: ONNX Runtime goes into this app, and no page shows its notices/);
+    for (const shell of ['phone-edges.css', 'phone-bars.js']) rmSync(join(web, shell));
+    dressPages(web, 'ios', {...app, models: true});
+    rmSync(web, {recursive: true});
+  });
+
   it('is asked before all else on each of the app’s pages', () => {
     const web = mkdtempSync(join(tmpdir(), 'phone-pages-'));
     writeFileSync(join(web, 'index.html'), page());

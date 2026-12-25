@@ -36,16 +36,13 @@ const AndroidAlone = /<li><details><summary><strong>@capacitor\/android<\/strong
 const ShellNotices = /(<li><details><summary><strong>@hubnx\/phone<\/strong>[^]*?)(<\/details><\/li>)/;
 
 const htmlText = (words: string) => xmlText(words).replaceAll('"', '&quot;').replaceAll("'", '&#39;');
-const modelsNotice = () => `<pre class="license-text">${htmlText(readFileSync(shellFile('NOTICES-models.md'), 'utf8').trim())}</pre>`;
+/** Its name is none that `shippedPackages` takes for a notice: a site ships this shell too, without ONNX Runtime for Android. */
+const modelsNotice = () => `<pre class="license-text">${htmlText(readFileSync(shellFile('models-notices.md'), 'utf8').trim())}</pre>`;
 
 function dressLicenses(page: string, phone: Phone, models: boolean): string {
   if (!page.includes('<ul class="license-list">')) return page;
-  const notice = modelsNotice();
-  // Strip any copy `shippedPackages` picked up from NOTICES-models.md when @hubnx/phone sits in node_modules.
-  let out = page.replaceAll(notice, '');
-  if (phone === 'ios') return out.replace(AndroidAlone, '');
-  if (models) out = out.replace(ShellNotices, (_, before: string, after: string) => `${before}${notice}${after}`);
-  return out;
+  if (phone === 'ios') return page.replace(AndroidAlone, '');
+  return models ? page.replace(ShellNotices, (_, before: string, after: string) => `${before}${modelsNotice()}${after}`) : page;
 }
 
 /** The viewport's settings, taking the whole screen whatever they said of it before. */
@@ -78,13 +75,17 @@ export function dressPages(web: string, phone: Phone, app: PhoneApp): void {
   for (const name of taken) if (existsSync(join(web, name))) throw new Error(`${name}: a part of the phone app has this name, so a web file can't`);
   writeFileSync(join(web, EdgesFile), Edges);
   cpSync(shellFile('bars.js'), join(web, BarsFile));
+  const notice = phone === 'android' && app.models ? modelsNotice() : null;
+  let isNoticeShown = false;
   for (const name of readdirSync(web, {recursive: true, encoding: 'utf8'})) {
     if (!name.endsWith('.html')) continue;
     const page = readFileSync(join(web, name), 'utf8');
     const ready = dressed(name, page, phone, app);
+    if (notice && ready.includes(notice)) isNoticeShown = true;
     if (ready !== page) writeFileSync(join(web, name), ready);
     else if (name === 'index.html') throw new Error('index.html: the first page needs an <html> tag');
   }
+  if (notice && !isNoticeShown) throw new Error('models: ONNX Runtime goes into this app, and no page shows its notices: the licenses page (licenses.ts) has to list @hubnx/phone');
   if (phone !== 'android') return;
   writeFileSync(join(web, AskFile), askWebView(app));
   // After the app's own pages, since it is dressed as none of them: it asks by itself, and wants nothing else of the shell's.
