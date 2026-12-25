@@ -18,6 +18,8 @@ describe('an app’s settings', () => {
     expect(problemsIn(right)).toEqual([]);
     expect(appId(right)).toBe('com.hubnx.example');
     expect(problemsIn({...right, web: {command: 'pnpm build', folder: 'local/phone-web'}, reasons: {location: 'hubnx Example shows where you stand on its map.'}})).toEqual([]);
+    expect(problemsIn({...right, models: true})).toEqual([]);
+    expect(problemsIn({...right, models: false})).toEqual([]);
   });
 
   it.each<[string, Partial<PhoneApp>]>([

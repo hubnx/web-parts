@@ -4,14 +4,19 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 const asked = vi.hoisted(() => [] as [string, unknown][]);
 /** What the phone answers; nothing at all, when its side says only that it is done. */
-let answer: object | undefined | Promise<object> = {};
+let answer: object | undefined | Promise<object> | ((what: string, options: unknown) => unknown) = {};
 vi.mock('@capacitor/core', () => ({
   Capacitor: {
     isPluginAvailable: (name: string) => name === 'Position',
     getPlatform: () => document.documentElement.dataset.phone,
     convertFileSrc: (url: string) => url.replace('file://', 'capacitor://localhost/_capacitor_file_'),
   },
-  registerPlugin: (name: string) => new Proxy({}, {get: (_, method) => async (options: unknown, heard = options) => (asked.push([`${name}.${String(method)}`, heard]), answer)}),
+  registerPlugin: (name: string) => new Proxy({}, {
+    get: (_, method) => async (options: unknown, heard = options) => {
+      asked.push([`${name}.${String(method)}`, heard]);
+      return typeof answer === 'function' ? answer(`${name}.${String(method)}`, heard) : answer;
+    },
+  }),
 }));
 
 // Every page has it, and Node hasn't. No stub, since the app's half may load after a short test has ended.
@@ -25,7 +30,10 @@ async function onPage(mark: string | undefined, navigator: object = {}) {
   return import('./phone.ts');
 }
 
-beforeEach(() => void asked.splice(0));
+beforeEach(() => {
+  asked.splice(0);
+  answer = {};
+});
 afterEach(() => vi.unstubAllGlobals());
 
 /** What the page asked of the phone's side of sharing, in order. */
@@ -292,4 +300,82 @@ it('the app’s page asks the phone for its position', async () => {
   const navigator = {geolocation: 'the web’s own'};
   await onPage('ios', navigator);
   await vi.waitFor(() => expect(navigator.geolocation).toHaveProperty('watchPosition'));
+});
+
+describe('AI models on Android', () => {
+  const ofModels = () => asked.filter(([name]) => name.startsWith('Models.'));
+  const base64 = (bytes: Uint8Array) => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
+
+  it('are Android’s alone', async () => {
+    for (const mark of [undefined, 'ios']) expect((await onPage(mark)).models).toBeNull();
+  });
+
+  it('close earlier models once before the first open, open from a place or bytes, run with two inputs byte for byte, and refuse use after close', async () => {
+    const {models} = await onPage('android');
+    const firstOut = new Uint8Array([0, 1, 127, 128, 255, 42, 13, 240]);
+    const secondOut = new Uint8Array([9, 8, 7, 6]);
+    let nextId = 1;
+    answer = (what, options) => {
+      if (what === 'Models.open') {
+        const id = `m${nextId++}`;
+        return {id, inputs: [{name: 'image', type: 'float32'}, {name: 'mask', type: 'float16'}], outputs: ['result', 'score']};
+      }
+      if (what === 'Models.run') {
+        const {inputs} = options as {inputs: Record<string, {type: string; dims: number[]; bytes: string}>};
+        if (inputs.image?.dims[0] === 99) throw new Error('out of memory: Failed to allocate');
+        return {
+          outputs: {
+            result: {type: 'float32', dims: [1, 2], bytes: base64(firstOut)},
+            score: {type: 'float16', dims: [1, 2], bytes: base64(secondOut)},
+          },
+        };
+      }
+      return undefined;
+    };
+
+    const first = await models!.open({steps: '/models/upscale/model.onnx', weights: {'model.onnx_data': '/models/upscale/model.onnx_data'}});
+    expect(first.inputs).toEqual([{name: 'image', type: 'float32'}, {name: 'mask', type: 'float16'}]);
+    expect(first.outputs).toEqual(['result', 'score']);
+
+    const rawSteps = new Uint8Array([0x08, 0x09, 0x00, 0xff]);
+    const second = await models!.open({steps: rawSteps});
+    expect(ofModels()).toEqual([
+      ['Models.close', {}],
+      ['Models.open', {steps: '/models/upscale/model.onnx', weights: {'model.onnx_data': '/models/upscale/model.onnx_data'}}],
+      ['Models.open', {stepsBytes: base64(rawSteps)}],
+    ]);
+
+    // A subarray with a non-zero offset tests byte-for-byte encoding without leaking surrounding buffer bytes.
+    const backing = new Uint8Array([200, 10, 20, 30, 40, 50, 60, 70, 80, 201]);
+    const imageBytes = backing.subarray(1, 9);
+    const maskBytes = new Uint8Array([0x00, 0x3c, 0x00, 0x40]);
+    const out = await first.run({
+      image: {type: 'float32', dims: [1, 2], bytes: imageBytes},
+      mask: {type: 'float16', dims: [1, 2], bytes: maskBytes},
+    });
+    expect(ofModels().at(-1)).toEqual([
+      'Models.run',
+      {
+        id: 'm1',
+        inputs: {
+          image: {type: 'float32', dims: [1, 2], bytes: base64(imageBytes)},
+          mask: {type: 'float16', dims: [1, 2], bytes: base64(maskBytes)},
+        },
+      },
+    ]);
+    expect(out.result).toEqual({type: 'float32', dims: [1, 2], bytes: firstOut});
+    expect(out.score).toEqual({type: 'float16', dims: [1, 2], bytes: secondOut});
+
+    await expect(first.run({image: {type: 'float32', dims: [99], bytes: imageBytes}})).rejects.toThrow('out of memory: Failed to allocate');
+
+    await first.close();
+    expect(ofModels().at(-1)).toEqual(['Models.close', {id: 'm1'}]);
+    const callsBefore = ofModels().length;
+    await expect(first.run({image: {type: 'float32', dims: [1, 2], bytes: imageBytes}})).rejects.toThrow(/closed/i);
+    await expect(first.close()).rejects.toThrow(/closed/i);
+    expect(ofModels()).toHaveLength(callsBefore);
+
+    await second.close();
+    expect(ofModels().at(-1)).toEqual(['Models.close', {id: 'm2'}]);
+  });
 });

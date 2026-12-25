@@ -3,7 +3,7 @@
 // whatever builds it never holds an app's pages, nor a key one of them carries.
 
 import {cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, truncateSync, writeFileSync} from 'node:fs';
-import {dirname, join} from 'node:path';
+import {basename, dirname, join} from 'node:path';
 import {appId} from '../settings.ts';
 import {packagesFolder, shellFile} from './app-folder.ts';
 import {androidBuild, androidConfig, androidManifest, androidResources} from './android-files.ts';
@@ -55,8 +55,12 @@ export function makeAndroidProject(making: Making): string {
 
   const java = join(main, 'java');
   rmSync(java, {recursive: true});
-  cpSync(shellFile('android'), join(java, 'com', 'hubnx', 'phone'), {recursive: true});
-  const parts = ['Sharing', ...(app.opens?.length ? ['Opening'] : [])];
+  cpSync(shellFile('android'), join(java, 'com', 'hubnx', 'phone'), {
+    recursive: true,
+    // ModelsPlugin imports ONNX Runtime, which isn't in build.gradle unless the app asks for `models`.
+    filter: from => Boolean(app.models) || basename(from) !== 'ModelsPlugin.java',
+  });
+  const parts = ['Sharing', ...(app.opens?.length ? ['Opening'] : []), ...(app.models ? ['Models'] : [])];
   writeFileSync(join(main, 'assets', 'capacitor.plugins.json'), JSON.stringify(parts.map(part => ({pkg: '@hubnx/phone', classpath: `com.hubnx.phone.${part}Plugin`}))));
 
   const pages = join(main, 'assets', 'public');

@@ -46,3 +46,34 @@ it('says them of an app alone: a site that has web-parts carries none of it', ()
   const [webParts] = shippedPackages([join(root, 'html.ts')], {buildFolder: app});
   expect(webParts!.notices).toEqual([readFileSync(join(here, 'LICENSE'), 'utf8').trim()]);
 });
+
+it('shows ONNX Runtime’s notices only in an Android app whose settings say models, never on an iPhone', () => {
+  const modelsNotices = readFileSync(join(here, 'NOTICES-models.md'), 'utf8');
+  expect(modelsNotices).toContain('ONNX Runtime, copyright Microsoft Corporation, MIT');
+  expect(modelsNotices).toContain('Permission is hereby granted, free of charge');
+  expect(modelsNotices.trimEnd().split('\n').at(-1)).toBe("<!-- ONNX Runtime's own list of others' work follows here -->");
+
+  const listed = shippedPackages([join(app, 'node_modules/@hubnx/phone/phone.ts')], {buildFolder: app});
+  const own = {name: '@hubnx/phone', license: 'MIT', text: readFileSync(join(here, 'NOTICES.md'), 'utf8')};
+  const page = `<!doctype html><html><meta name="viewport" content="width=device-width">${renderLicenses(listed, [own])}</html>`;
+
+  const androidWith = dressed('licenses/index.html', page, 'android', {models: true});
+  const androidWithout = dressed('licenses/index.html', page, 'android', {models: false});
+  const iPhoneWith = dressed('licenses/index.html', page, 'ios', {models: true});
+
+  expect(androidWith).toContain('ONNX Runtime, copyright Microsoft Corporation, MIT');
+  expect(androidWith).toContain('Permission is hereby granted, free of charge');
+  expect(androidWith.indexOf('END OF TERMS AND CONDITIONS')).toBeLessThan(androidWith.indexOf('ONNX Runtime, copyright Microsoft Corporation, MIT'));
+  expect(androidWithout).not.toContain('ONNX Runtime');
+  expect(iPhoneWith).not.toContain('ONNX Runtime');
+  expect(iPhoneWith).not.toMatch(/android/i);
+
+  // Even if `shippedPackages` already picked up NOTICES-models.md from node_modules/@hubnx/phone, only Android with models keeps it (once).
+  const both = {...own, notices: [readFileSync(join(here, 'NOTICES-models.md'), 'utf8').trim(), readFileSync(join(here, 'NOTICES.md'), 'utf8').trim()], version: '0.1.0'};
+  const bundledPage = `<!doctype html><html><meta name="viewport" content="width=device-width">${renderLicenses([...listed, both])}</html>`;
+  const bundledWith = dressed('licenses/index.html', bundledPage, 'android', {models: true});
+  expect(bundledWith.split('ONNX Runtime, copyright Microsoft Corporation, MIT')).toHaveLength(2);
+  expect(bundledWith.indexOf('END OF TERMS AND CONDITIONS')).toBeLessThan(bundledWith.indexOf('ONNX Runtime, copyright Microsoft Corporation, MIT'));
+  expect(dressed('licenses/index.html', bundledPage, 'android', {models: false})).not.toContain('ONNX Runtime');
+  expect(dressed('licenses/index.html', bundledPage, 'ios', {models: true})).not.toContain('ONNX Runtime');
+});

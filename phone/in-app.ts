@@ -1,7 +1,7 @@
 // The app's half of phone.ts. A browser never loads this file.
 
 import {Capacitor, registerPlugin} from '@capacitor/core';
-import type {NoticesState, Shared} from './phone.ts';
+import type {ModelFiles, ModelNumbers, NoticesState, OpenModel, Shared} from './phone.ts';
 import {nowAndOnReturn, positionBy, type PhonePosition} from './position.ts';
 
 // Only an app that gives its reason has the iPhone's part. On Android the page's own already asks as the app.
@@ -110,3 +110,50 @@ export const phoneFetch: typeof fetch = async (address, options) => {
   const answer = await Promise.race([stopped, Sender.send({url, method, headers: Object.fromEntries(headers), credentials, body})]);
   return new Response([204, 205, 304].includes(answer.status) ? null : fromBase64(answer.body), answer);
 };
+
+type ModelWire = {type: ModelNumbers['type']; dims: number[]; bytes: string};
+
+/** The Android side, android/ModelsPlugin.java: ONNX Runtime on the phone itself. */
+const Models = registerPlugin<{
+  open(files: {steps?: string; stepsBytes?: string; weights?: Record<string, string>}): Promise<{id: string; inputs: {name: string; type: string}[]; outputs: string[]}>;
+  run(what: {id: string; inputs: Record<string, ModelWire>}): Promise<{outputs: Record<string, ModelWire>}>;
+  close(what: {id?: string}): Promise<void>;
+}>('Models');
+
+/** A page loaded again left its earlier models open; close them once before the first `open`. */
+let clearedModels: Promise<void> | null = null;
+
+export async function openModel({steps, weights}: ModelFiles): Promise<OpenModel> {
+  clearedModels ??= Models.close({}).catch(error => {
+    clearedModels = null;
+    throw error;
+  });
+  await clearedModels;
+  const {id, inputs, outputs} = await Models.open({
+    ...(typeof steps === 'string' ? {steps} : {stepsBytes: toBase64(steps)}),
+    ...(weights ? {weights} : {}),
+  });
+  let closed = false;
+  const checkOpen = () => {
+    if (closed) throw new Error('this model is already closed');
+  };
+  return {
+    inputs,
+    outputs,
+    async run(feed) {
+      checkOpen();
+      const encoded = Object.fromEntries(
+        Object.entries(feed).map(([name, {type, dims, bytes}]) => [name, {type, dims, bytes: toBase64(bytes)}]),
+      );
+      const {outputs: got} = await Models.run({id, inputs: encoded});
+      return Object.fromEntries(
+        Object.entries(got).map(([name, {type, dims, bytes}]) => [name, {type, dims, bytes: fromBase64(bytes)}]),
+      );
+    },
+    async close() {
+      checkOpen();
+      closed = true;
+      await Models.close({id});
+    },
+  };
+}

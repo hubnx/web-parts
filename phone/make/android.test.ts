@@ -92,9 +92,25 @@ describe('the Android project', () => {
   });
 
   it('asks for nothing an app gives no reason for', () => {
-    const {read} = made({...app, reasons: {}, opens: []}, 'plain');
+    const {work, read} = made({...app, reasons: {}, opens: []}, 'plain');
     expect(read('app/src/main/AndroidManifest.xml')).not.toMatch(/LOCATION|mimeType/);
     expect(read('app/src/main/assets/capacitor.plugins.json')).not.toContain('Opening');
+    expect(read('app/build.gradle')).not.toContain('onnxruntime');
+    expect(read('app/src/main/assets/capacitor.plugins.json')).not.toContain('Models');
+    expect(existsSync(join(work, 'android', 'app', 'src', 'main', 'java', 'com', 'hubnx', 'phone', 'ModelsPlugin.java'))).toBe(false);
+  });
+
+  it('adds ONNX Runtime and ModelsPlugin only when the settings ask for models', () => {
+    const {work, read} = made({...app, models: true}, 'with-models');
+    const dep = "implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.28.0'";
+    expect(read('app/build.gradle').split(dep)).toHaveLength(2);
+    expect(JSON.parse(read('app/src/main/assets/capacitor.plugins.json')).map(({classpath}: {classpath: string}) => classpath)).toContain('com.hubnx.phone.ModelsPlugin');
+    const java = read('app/src/main/java/com/hubnx/phone/ModelsPlugin.java');
+    expect(java).toContain('@CapacitorPlugin(name = "Models")');
+    for (const method of ['open', 'run', 'close']) {
+      expect(java).toMatch(new RegExp(`@PluginMethod\\s+public void ${method}\\(PluginCall call\\)`));
+    }
+    expect(existsSync(join(work, 'android', 'app', 'src', 'main', 'java', 'com', 'hubnx', 'phone', 'ModelsPlugin.java'))).toBe(true);
   });
 
   it('leaves with every web file empty, and gets them back once it is built', () => {

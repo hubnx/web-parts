@@ -49,12 +49,23 @@ export function androidManifest(template: string, app: PhoneApp): string {
   return change(file, manifest, Internet, `${Internet}${app.reasons.location ? Location : ''}`);
 }
 
+/**
+ * 1.28.0, and no later one unread: from 1.29.0 on the official builds for Android send usage data with a device ID to
+ * Microsoft (docs/Privacy.md at their tags, read 2026-12-25).
+ */
+const OnnxRuntimeVersion = '1.28.0';
+
 export function androidBuild(template: string, app: PhoneApp, build: number): string {
   const file = 'app/build.gradle';
   // Our own classes have one name in every app; the app's own name to the store stays `applicationId`.
   let gradle = change(file, template, `namespace = "${appId(app)}"`, 'namespace = "com.hubnx.phone"');
   gradle = change(file, gradle, 'versionCode 1\n', `versionCode ${build}\n`);
-  return change(file, gradle, 'versionName "1.0"', `versionName "${app.version}"`);
+  gradle = change(file, gradle, 'versionName "1.0"', `versionName "${app.version}"`);
+  if (app.models) {
+    const anchor = "    implementation project(':capacitor-android')\n";
+    gradle = change(file, gradle, anchor, `${anchor}    implementation 'com.microsoft.onnxruntime:onnxruntime-android:${OnnxRuntimeVersion}'\n`);
+  }
+  return gradle;
 }
 
 const xml = (inside: string) => `<?xml version="1.0" encoding="utf-8"?>\n${inside}\n`;

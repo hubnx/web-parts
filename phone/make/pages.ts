@@ -6,6 +6,7 @@ import {cpSync, existsSync, readdirSync, readFileSync, writeFileSync} from 'node
 import {join} from 'node:path';
 import type {PhoneApp} from '../settings.ts';
 import {shellFile} from './app-folder.ts';
+import {xmlText} from './edit.ts';
 import {AskFile, askWebView, UpdateFile, updatePage} from './old-web-view.ts';
 
 export type Phone = 'ios' | 'android';
@@ -32,15 +33,29 @@ const Content = /(\scontent\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
  * that say so. An iPhone app has none of them, and Apple wants no other phone named in one (App Store rule 2.3.10).
  */
 const AndroidAlone = /<li><details><summary><strong>@capacitor\/android<\/strong>[^]*?<\/details><\/li>\r?\n?|^\|.*\| Android apps \|\r?\n/gm;
+const ShellNotices = /(<li><details><summary><strong>@hubnx\/phone<\/strong>[^]*?)(<\/details><\/li>)/;
+
+const htmlText = (words: string) => xmlText(words).replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+const modelsNotice = () => `<pre class="license-text">${htmlText(readFileSync(shellFile('NOTICES-models.md'), 'utf8').trim())}</pre>`;
+
+function dressLicenses(page: string, phone: Phone, models: boolean): string {
+  if (!page.includes('<ul class="license-list">')) return page;
+  const notice = modelsNotice();
+  // Strip any copy `shippedPackages` picked up from NOTICES-models.md when @hubnx/phone sits in node_modules.
+  let out = page.replaceAll(notice, '');
+  if (phone === 'ios') return out.replace(AndroidAlone, '');
+  if (models) out = out.replace(ShellNotices, (_, before: string, after: string) => `${before}${notice}${after}`);
+  return out;
+}
 
 /** The viewport's settings, taking the whole screen whatever they said of it before. */
 const wholeScreen = (settings: string) =>
   [...settings.split(/[,;]/).map(setting => setting.trim()).filter(setting => setting && !/^viewport-fit\b/i.test(setting)), 'viewport-fit=cover'].join(', ');
 
 /** One page, dressed for the app. Text that is no page (a search engine's proof, say) stays as it is. */
-export function dressed(name: string, page: string, phone: Phone): string {
+export function dressed(name: string, page: string, phone: Phone, {models = false}: Pick<PhoneApp, 'models'> = {}): string {
   let [marked, fitted] = [false, false];
-  const ready = (phone === 'ios' && page.includes('<ul class="license-list">') ? page.replace(AndroidAlone, '') : page).replace(Tags, (tag: string, _: unknown, kind: string | undefined, attributes = '') => {
+  const ready = dressLicenses(page, phone, models).replace(Tags, (tag: string, _: unknown, kind: string | undefined, attributes = '') => {
     if (kind?.toLowerCase() === 'html') {
       marked = true;
       return `<html data-phone="${phone}"${attributes}>`;
@@ -66,7 +81,7 @@ export function dressPages(web: string, phone: Phone, app: PhoneApp): void {
   for (const name of readdirSync(web, {recursive: true, encoding: 'utf8'})) {
     if (!name.endsWith('.html')) continue;
     const page = readFileSync(join(web, name), 'utf8');
-    const ready = dressed(name, page, phone);
+    const ready = dressed(name, page, phone, app);
     if (ready !== page) writeFileSync(join(web, name), ready);
     else if (name === 'index.html') throw new Error('index.html: the first page needs an <html> tag');
   }

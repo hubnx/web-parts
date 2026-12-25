@@ -50,6 +50,8 @@ export type PhoneApp = {
   notices?: boolean;
   /** The kinds of file people open with it from other apps: `onOpened` in phone.ts hears each. */
   opens?: readonly (keyof typeof FileKinds)[];
+  /** Whether its Android app runs its AI models with the phone itself (`models` in phone.ts): ONNX files among its pages. An iPhone's page runs its own. */
+  models?: boolean;
 };
 
 /** The app's name to both stores, which can never change once it is out. */

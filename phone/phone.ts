@@ -91,3 +91,23 @@ export async function signIn(start: string, end: string): Promise<boolean> {
  */
 export const phoneFetch: typeof fetch = async (address, options) =>
   phone === 'ios' ? (await inApp)!.phoneFetch(address, options) : fetch(address, options);
+
+/** Numbers for a model or from one, as they lie in memory (little-endian). */
+export type ModelNumbers = {type: 'float32' | 'float16'; dims: number[]; bytes: Uint8Array};
+export type ModelFiles = {
+  /** The model's steps, an ONNX file: its place among the app's pages (`/models/upscale/model.onnx`), or its bytes. */
+  steps: string | Uint8Array;
+  /** The files the steps read their weights from: the name the steps call each by, and its place among the app's pages. */
+  weights?: Record<string, string>;
+};
+export type OpenModel = {
+  /** In the model's own order. */
+  inputs: {name: string; type: string}[];
+  outputs: string[];
+  run(inputs: Record<string, ModelNumbers>): Promise<Record<string, ModelNumbers>>;
+  close(): Promise<void>;
+};
+/** AI models that the phone runs, for an Android app whose settings say `models`. Null in a browser and on an iPhone. */
+export const models: null | {open(files: ModelFiles): Promise<OpenModel>} = phone !== 'android' ? null : {
+  open: async files => (await inApp)!.openModel(files),
+};
