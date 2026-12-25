@@ -50,7 +50,7 @@ public final class ModelsPlugin extends Plugin {
         return thread;
     });
     /** Open sessions, touched only on `worker`. */
-    private final Map<String, OrtSession> sessions = new HashMap<>();
+    private final Map<String, OpenSession> sessions = new HashMap<>();
     private OrtEnvironment ort;
 
     private File cacheRoot() {
@@ -108,14 +108,14 @@ public final class ModelsPlugin extends Plugin {
             }
             File modelFile = prepareModelFiles(steps, stepsBytes, weights);
             OrtEnvironment env = environment();
-            OrtSession session;
-            try (OrtSession.SessionOptions options = new OrtSession.SessionOptions()) {
+            OrtSession.SessionOptions options = new OrtSession.SessionOptions();
+            OrtSession session = null;
+            String id = null;
+            boolean kept = false;
+            try {
                 options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT);
                 options.setIntraOpNumThreads(Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() - 2)));
                 session = env.createSession(modelFile.getPath(), options);
-            }
-            boolean kept = false;
-            try {
                 Map<String, NodeInfo> infoByName = session.getInputInfo();
                 JSArray inputs = new JSArray();
                 for (String name : session.getInputNames()) {
@@ -127,12 +127,17 @@ public final class ModelsPlugin extends Plugin {
                 }
                 JSArray outputs = new JSArray();
                 for (String name : session.getOutputNames()) outputs.put(name);
-                String id = UUID.randomUUID().toString();
-                sessions.put(id, session);
-                kept = true;
+                String newId = UUID.randomUUID().toString();
+                sessions.put(newId, new OpenSession(session, options));
+                id = newId;
                 call.resolve(new JSObject().put("id", id).put("inputs", inputs).put("outputs", outputs));
+                kept = true;
             } finally {
-                if (!kept) closeQuietly(session);
+                if (!kept) {
+                    if (id != null) sessions.remove(id);
+                    if (session != null) closeQuietly(session);
+                    closeQuietly(options);
+                }
             }
         });
     }
@@ -141,8 +146,8 @@ public final class ModelsPlugin extends Plugin {
     public void run(PluginCall call) {
         onWorker(call, () -> {
             String id = call.getString("id");
-            OrtSession session = id != null ? sessions.get(id) : null;
-            if (session == null) throw new IllegalStateException("Model is not open");
+            OpenSession open = id != null ? sessions.get(id) : null;
+            if (open == null) throw new IllegalStateException("Model is not open");
             JSObject rawInputs = call.getObject("inputs");
             if (rawInputs == null) throw new IllegalArgumentException("Model inputs are missing");
             OrtEnvironment env = environment();
@@ -155,7 +160,7 @@ public final class ModelsPlugin extends Plugin {
                     if (one == null) throw new IllegalArgumentException("Input " + name + " is missing");
                     tensors.put(name, toTensor(env, name, one));
                 }
-                try (OrtSession.Result result = session.run(tensors)) {
+                try (OrtSession.Result result = open.session().run(tensors)) {
                     for (Map.Entry<String, OnnxValue> entry : result) outputs.put(entry.getKey(), fromValue(entry.getKey(), entry.getValue()));
                 }
             } finally {
@@ -170,9 +175,9 @@ public final class ModelsPlugin extends Plugin {
         onWorker(call, () -> {
             String id = call.getString("id");
             if (id != null) {
-                OrtSession session = sessions.remove(id);
-                if (session == null) throw new IllegalStateException("Model is not open");
-                session.close();
+                OpenSession open = sessions.remove(id);
+                if (open == null) throw new IllegalStateException("Model is not open");
+                open.close();
             } else {
                 closeAll();
             }
@@ -233,16 +238,17 @@ public final class ModelsPlugin extends Plugin {
         }
     }
 
-    /** A file is written to `.part` and renamed once whole, so a file with its real name is never half-copied. */
+    /** Each copy writes its own `.part` file and renames it once whole, so a file with its real name is never half-copied. */
     private static void writeOnce(File target, FileWork writePart) throws Exception {
         if (target.isFile()) return;
-        File part = new File(target.getParentFile(), target.getName() + ".part");
+        File part = File.createTempFile("part-", ".part", target.getParentFile());
+        boolean moved = false;
         try {
             writePart.write(part);
             Files.move(part.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
-        } catch (Exception broken) {
-            part.delete();
-            throw broken;
+            moved = true;
+        } finally {
+            if (!moved) part.delete();
         }
     }
 
@@ -274,7 +280,7 @@ public final class ModelsPlugin extends Plugin {
         byte[] bytes = new byte[raw.remaining()];
         raw.get(bytes);
         JSArray dims = new JSArray();
-        for (long dim : info.shape) dims.put(dim);
+        for (long dim : info.getShape()) dims.put(dim);
         return new JSObject().put("type", type).put("dims", dims).put("bytes", Base64.encodeToString(bytes, Base64.NO_WRAP));
     }
 
@@ -323,18 +329,39 @@ public final class ModelsPlugin extends Plugin {
     }
 
     private void closeAll() throws Exception {
-        List<OrtSession> open = new ArrayList<>(sessions.values());
+        List<OpenSession> open = new ArrayList<>(sessions.values());
         sessions.clear();
         Exception first = null;
-        for (OrtSession session : open) {
+        for (OpenSession one : open) {
             try {
-                session.close();
+                one.close();
             } catch (Exception broken) {
                 if (first == null) first = broken;
                 else first.addSuppressed(broken);
             }
         }
         if (first != null) throw first;
+    }
+
+    /** Keeps a session's options alive until the session itself is closed, as ONNX Runtime asks. */
+    private record OpenSession(OrtSession session, OrtSession.SessionOptions options) implements AutoCloseable {
+        @Override
+        public void close() throws Exception {
+            Throwable first = null;
+            try {
+                session.close();
+            } catch (Throwable broken) {
+                first = broken;
+            }
+            try {
+                options.close();
+            } catch (Throwable broken) {
+                if (first == null) first = broken;
+                else first.addSuppressed(broken);
+            }
+            if (first instanceof Error) throw (Error) first;
+            if (first instanceof Exception) throw (Exception) first;
+        }
     }
 
     private static void closeQuietly(AutoCloseable one) {

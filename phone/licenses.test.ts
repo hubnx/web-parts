@@ -5,17 +5,19 @@ import {cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync} from 
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {afterAll, expect, it} from 'vitest';
+import {afterAll, beforeAll, expect, it} from 'vitest';
 import {renderLicenses, shippedPackages} from '../licenses.ts';
 import {dressed} from './make/pages.ts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const app = mkdtempSync(join(tmpdir(), 'phone-licenses-'));
+beforeAll(() => {
+  mkdirSync(join(app, 'node_modules', '@hubnx'), {recursive: true});
+  symlinkSync(here, join(app, 'node_modules', '@hubnx', 'phone'));
+});
 afterAll(() => rmSync(app, {recursive: true, force: true}));
 
 it('names what goes into an app, and none of the tools that make it', () => {
-  mkdirSync(join(app, 'node_modules', '@hubnx'), {recursive: true});
-  symlinkSync(here, join(app, 'node_modules', '@hubnx', 'phone'));
   const listed = shippedPackages([join(app, 'node_modules/@hubnx/phone/phone.ts')], {buildFolder: app});
   expect(listed.map(({name}) => name)).toEqual(['@capacitor/android', '@capacitor/core', '@capacitor/ios', 'tslib']);
 });
