@@ -1,6 +1,6 @@
 /* More from Hub Nexus (more-from-hub-nexus.ts): a card per app under the site's own heading, the name on its own line
-   and the sentence below it, left-aligned. Rows are centred because a site always shows seven apps, so a grid would
-   leave one row lopsided (4 + 3 on a desktop, 3 + 3 + 1 on a tablet); cards in a row share their height. The columns
+   and the sentence below it, left-aligned. Rows are centred because the apps seldom fill the last one (eight make
+   3 + 3 + 2 on a tablet), which a grid would leave lopsided; cards in a row share their height. The columns
    follow the section's own width, not the window's. Drawn on the app's --line, --radius, --surface, --ink and --muted.
    A file of its own, which web-parts.css imports, so an app that draws its own link arrows can take these rules alone. */
 .more-from-hub-nexus { container-type: inline-size; margin-top: 16px; }
