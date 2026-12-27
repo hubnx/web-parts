@@ -105,6 +105,8 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
   site, so an app that needs its own server has no Android version yet.
 - **A model in an Android app** is run by the phone, outside the page: on a phone with 4 GB the web view has no room for one. ONNX
   Runtime for Android does it, in its version 1.28.0 and no later one: from 1.29.0 on its makers' builds send usage data to them.
+  A model in 16 bits that opens on a PC, and on an Android phone simulated on one, may still not open on a phone's ARM processor: try it
+  on one.
 - **Signing in on an iPhone** goes the site's own way: `signIn('/api/sign-in?back=/me/', '/api/signed-in')`. The phone asks the site
   for `start`, opens the page it redirects to in its own browser, waits for that to come to `end`, asks the site for the whole of
   that address, and opens the page it redirects to in the app. So the site needs nothing new but its name for the app

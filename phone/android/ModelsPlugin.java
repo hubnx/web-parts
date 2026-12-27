@@ -5,12 +5,14 @@ import ai.onnxruntime.OnnxJavaType;
 import ai.onnxruntime.OnnxTensor;
 import ai.onnxruntime.OnnxValue;
 import ai.onnxruntime.OrtEnvironment;
+import ai.onnxruntime.OrtException;
 import ai.onnxruntime.OrtSession;
 import ai.onnxruntime.TensorInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.util.Base64;
+import android.util.Log;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -107,15 +109,11 @@ public final class ModelsPlugin extends Plugin {
                 }
             }
             File modelFile = prepareModelFiles(steps, stepsBytes, weights);
-            OrtEnvironment env = environment();
-            OrtSession.SessionOptions options = new OrtSession.SessionOptions();
-            OrtSession session = null;
+            OpenSession open = openSession(environment(), modelFile.getPath());
+            OrtSession session = open.session();
             String id = null;
             boolean kept = false;
             try {
-                options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT);
-                options.setIntraOpNumThreads(Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() - 2)));
-                session = env.createSession(modelFile.getPath(), options);
                 Map<String, NodeInfo> infoByName = session.getInputInfo();
                 JSArray inputs = new JSArray();
                 for (String name : session.getInputNames()) {
@@ -128,15 +126,14 @@ public final class ModelsPlugin extends Plugin {
                 JSArray outputs = new JSArray();
                 for (String name : session.getOutputNames()) outputs.put(name);
                 String newId = UUID.randomUUID().toString();
-                sessions.put(newId, new OpenSession(session, options));
+                sessions.put(newId, open);
                 id = newId;
                 call.resolve(new JSObject().put("id", id).put("inputs", inputs).put("outputs", outputs));
                 kept = true;
             } finally {
                 if (!kept) {
                     if (id != null) sessions.remove(id);
-                    if (session != null) closeQuietly(session);
-                    closeQuietly(options);
+                    closeQuietly(open);
                 }
             }
         });
@@ -183,6 +180,41 @@ public final class ModelsPlugin extends Plugin {
             }
             call.resolve();
         });
+    }
+
+    /**
+     * ONNX Runtime joins a model's steps into faster ones as it opens it. On an ARM processor, the usual one in a phone, 1.28.0 joins steps in
+     * 16 bits into a Gelu that it has no code for there ("Failed to find kernel for com.microsoft.Gelu(1)"), and opens nothing; on an Intel or
+     * AMD one the same model opens. So that joined step is left out. A name ONNX Runtime doesn't know is ignored without a word, so should
+     * another step have no code either, the model is opened with little more than its own steps, and the phone's log says so.
+     */
+    private static OpenSession openSession(OrtEnvironment env, String path) throws OrtException {
+        try {
+            return openSession(env, path, OrtSession.SessionOptions.OptLevel.ALL_OPT);
+        } catch (OrtException refused) {
+            if (refused.getCode() != OrtException.OrtErrorCode.ORT_NOT_IMPLEMENTED) throw refused;
+            Log.w("Models", "models.opened_basic", refused);
+            try {
+                return openSession(env, path, OrtSession.SessionOptions.OptLevel.BASIC_OPT);
+            } catch (OrtException again) {
+                again.addSuppressed(refused);
+                throw again;
+            }
+        }
+    }
+
+    private static OpenSession openSession(OrtEnvironment env, String path, OrtSession.SessionOptions.OptLevel level) throws OrtException {
+        OrtSession.SessionOptions options = new OrtSession.SessionOptions();
+        OpenSession open = null;
+        try {
+            options.setOptimizationLevel(level);
+            options.addConfigEntry("optimization.disable_specified_optimizers", "GeluFusionL2");
+            options.setIntraOpNumThreads(Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() - 2)));
+            open = new OpenSession(env.createSession(path, options), options);
+            return open;
+        } finally {
+            if (open == null) closeQuietly(options);
+        }
     }
 
     private OrtEnvironment environment() throws Exception {

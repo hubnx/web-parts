@@ -114,6 +114,15 @@ describe('the Android project', () => {
     expect(existsSync(join(work, 'android', 'app', 'src', 'main', 'java', 'com', 'hubnx', 'phone', 'ModelsPlugin.java'))).toBe(true);
   });
 
+  // An Intel or AMD computer doesn't show this fault, nor does a phone simulated on one: only an ARM processor lacks the step.
+  it('opens a model without the joined step that ONNX Runtime 1.28.0 has no code for on a phone', () => {
+    const {read} = made({...app, models: true}, 'arm-models');
+    expect(read('app/build.gradle')).toContain('onnxruntime-android:1.28.0');
+    const java = read('app/src/main/java/com/hubnx/phone/ModelsPlugin.java');
+    expect(java).toContain('options.addConfigEntry("optimization.disable_specified_optimizers", "GeluFusionL2")');
+    expect(java).toMatch(/refused\.getCode\(\) != OrtException\.OrtErrorCode\.ORT_NOT_IMPLEMENTED\) throw refused;[^}]+return openSession\(env, path, OrtSession\.SessionOptions\.OptLevel\.BASIC_OPT\)/);
+  });
+
   it('leaves with every web file empty, and gets them back once it is built', () => {
     const {work} = made(app, 'filled');
     const inside = join(work, 'android', 'app', 'src', 'main', 'assets', 'public');
