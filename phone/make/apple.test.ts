@@ -65,7 +65,7 @@ describe('the iPhone project', () => {
     expect(plist).toMatch(/<key>LSItemContentTypes<\/key>\s*<array>\s*<string>com\.adobe\.pdf<\/string>\s*<string>public\.image<\/string>\s*<\/array>/);
     expect(plist).toMatch(/<key>LSSupportsOpeningDocumentsInPlace<\/key>\s*<false\/>/);
     if (process.platform === 'darwin') execFileSync('plutil', ['-lint', '-s', '-'], {input: plist});
-    expect(plist).toMatch(/<key>CFBundleDisplayName<\/key>\s*<string>Example<\/string>/);
+    for (const name of ['CFBundleDisplayName', 'CFBundleName']) expect(plist).toMatch(new RegExp(`<key>${name}</key>\\s*<string>Example</string>`));
 
     expect(read('App/SceneDelegate.swift')).toContain('PageViewController()');
     expect(read('App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png')).toBe('the icon');

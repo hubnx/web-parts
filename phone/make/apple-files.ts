@@ -63,6 +63,8 @@ export function applePlist(template: string, app: PhoneApp): string {
     ...(app.opens?.length && {CFBundleDocumentTypes: documentTypes(app.opens.map(kind => FileKinds[kind].apple)), LSSupportsOpeningDocumentsInPlace: '<false/>'}),
   };
   let plist = change(file, template, '<string>armv7</string>', '<string>arm64</string>');
+  // An iPhone's sign-in question calls the app by this name, not by the one under its icon. Capacitor's own is its project's: "App".
+  plist = change(file, plist, '<string>$(PRODUCT_NAME)</string>', `<string>${xmlText(app.name)}</string>`);
   if (!app.turns) plist = change(file, plist, PhoneTurns, PhoneStaysUpright);
   const lines = Object.entries(added).map(([key, value]) => `\t<key>${key}</key>\n\t${value}\n`);
   return change(file, plist, '</dict>\n</plist>', `${lines.join('')}</dict>\n</plist>`);

@@ -23,7 +23,7 @@ import type {PhoneApp} from '@hubnx/phone/settings';
 
 const app: PhoneApp = {
   slug: 'example', // com.hubnx.example, and the links of https://example.hubnx.com
-  name: 'hubnx Example', // under the icon, where 13 letters fit; letters, numbers and spaces
+  name: 'hubnx Example', // under the icon, where 13 letters fit, and in the phone's own questions; letters, numbers and spaces
   version: '1.0.0',
   web: {command: 'pnpm build', folder: 'dist'},
   icon: 'phone/icon.png', // 1024 × 1024 pixels, no transparency

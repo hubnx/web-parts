@@ -25,7 +25,7 @@ export const FileKinds = {
 export type PhoneApp = {
   /** The app's one word, as in its address: `globe` gives com.hubnx.globe and https://globe.hubnx.com. */
   slug: string;
-  /** The name under the icon. */
+  /** The name under the icon, and in each question the phone asks for the app. */
   name: string;
   /** The version people see, `1.0.0`. The build's own number is the count of commits it was made from. */
   version: string;
