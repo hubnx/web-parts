@@ -90,6 +90,13 @@ describe('the iPhone project', () => {
     expect(JSON.parse(read('App/capacitor.config.json'))).toMatchObject({packageClassList: ['RequestPlugin', 'SharingPlugin']});
   });
 
+  it('uses the app’s own Apple name when set, while keeping its site', () => {
+    const read = made({...app, appleName: 'phone'}, 'named');
+    expect(read('App.xcodeproj/project.pbxproj').match(/PRODUCT_BUNDLE_IDENTIFIER = com\.hubnx\.example\.phone;/g)).toHaveLength(2);
+    expect(JSON.parse(read('App/capacitor.config.json'))).toMatchObject({appId: 'com.hubnx.example.phone', appendUserAgent: 'com.hubnx.example.phone/2.3.4'});
+    expect(read('App/App.entitlements').match(/<string>.*:.*(?=<)/g)).toEqual(['<string>applinks:example.hubnx.com', '<string>webcredentials:example.hubnx.com']);
+  });
+
   it('stays upright on a phone that shouldn’t turn, and still turns on an iPad', () => {
     const plist = made({...app, turns: false}, 'upright')('App/Info.plist');
     const [phone, tablet] = [...plist.matchAll(/<key>UISupportedInterfaceOrientations(?:~ipad)?<\/key>\s*<array>([^]*?)<\/array>/g)].map(([, list]) => list!.match(/<string>/g)!.length);

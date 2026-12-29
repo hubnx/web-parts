@@ -25,6 +25,8 @@ export const FileKinds = {
 export type PhoneApp = {
   /** The app's one word, as in its address: `globe` gives com.hubnx.globe and https://globe.hubnx.com. */
   slug: string;
+  /** Its name at Apple, where another app of ours already has the usual one: `phone` gives com.hubnx.example.phone. Google's stays as it is. Neither can ever change once it is out. */
+  appleName?: string;
   /** The name under the icon, and in each question the phone asks for the app. */
   name: string;
   /** The version people see, `1.0.0`. The build's own number is the count of commits it was made from. */
@@ -54,8 +56,9 @@ export type PhoneApp = {
   models?: boolean;
 };
 
-/** The app's name to both stores, which can never change once it is out. */
-export const appId = (app: PhoneApp): string => `com.hubnx.${app.slug}`;
+/** The app's name to a store, which can never change once it is out. */
+export const appId = (app: PhoneApp, phone: 'ios' | 'android'): string =>
+  phone === 'ios' && app.appleName ? `com.hubnx.${app.slug}.${app.appleName}` : `com.hubnx.${app.slug}`;
 
 /** The site the app's pages are from, whose links it opens. */
 export const siteHost = (app: PhoneApp): string => `${app.slug}.hubnx.com`;
@@ -65,6 +68,8 @@ export const oldestWebView = (app: PhoneApp): number => app.oldest.webView ?? 11
 
 /** An iPhone shows about this many letters under an icon. */
 const NameAtMost = 13;
+/** Settings reach a command unchecked by any type, so what isn't text is no word. */
+const smallWord = (word: unknown): boolean => typeof word === 'string' && /^[a-z][a-z0-9]{1,29}$/.test(word);
 
 /** Everything wrong with an app's settings, each in words, or an empty list. */
 export function problemsIn(app: PhoneApp): string[] {
@@ -72,7 +77,8 @@ export function problemsIn(app: PhoneApp): string[] {
   const need = (right: boolean, words: string) => {
     if (!right) problems.push(words);
   };
-  need(/^[a-z][a-z0-9]{1,29}$/.test(app.slug), `slug: one word in small letters, not "${app.slug}"`);
+  need(smallWord(app.slug), `slug: one word in small letters, not "${app.slug}"`);
+  if (app.appleName !== undefined) need(smallWord(app.appleName), `appleName: one word in small letters, not "${app.appleName}"`);
   need(app.name.length > 1 && app.name.length <= NameAtMost, `name: at most ${NameAtMost} letters fit under an icon, "${app.name}" has ${app.name.length}`);
   need(/^[\p{L}\p{N}]([\p{L}\p{N} .'-]*[\p{L}\p{N}])?$/u.test(app.name), `name: letters, numbers and spaces, not "${app.name}"`);
   need(/^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}$/.test(app.version), `version: three numbers such as 1.0.0, not "${app.version}"`);

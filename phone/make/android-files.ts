@@ -6,10 +6,10 @@ import {change} from './edit.ts';
 /** Capacitor's settings for the app on Android. */
 export function androidConfig(app: PhoneApp): object {
   return {
-    appId: appId(app),
+    appId: appId(app, 'android'),
     appName: app.name,
     webDir: 'www',
-    appendUserAgent: `${appId(app)}/${app.version}`,
+    appendUserAgent: `${appId(app, 'android')}/${app.version}`,
     // The pages keep the site's own address, so whatever answers only the site (a map's key, a report) answers the app.
     server: {hostname: siteHost(app)},
     plugins: {SystemBars: {insetsHandling: 'css', initialViewportFitValueHint: 'cover'}},
@@ -58,7 +58,7 @@ const OnnxRuntimeVersion = '1.28.0';
 export function androidBuild(template: string, app: PhoneApp, build: number): string {
   const file = 'app/build.gradle';
   // Our own classes have one name in every app; the app's own name to the store stays `applicationId`.
-  let gradle = change(file, template, `namespace = "${appId(app)}"`, 'namespace = "com.hubnx.phone"');
+  let gradle = change(file, template, `namespace = "${appId(app, 'android')}"`, 'namespace = "com.hubnx.phone"');
   gradle = change(file, gradle, 'versionCode 1\n', `versionCode ${build}\n`);
   gradle = change(file, gradle, 'versionName "1.0"', `versionName "${app.version}"`);
   if (app.models) {

@@ -16,7 +16,12 @@ const right: PhoneApp = {
 describe('an app’s settings', () => {
   it('pass when they are right, and name the app to the stores', () => {
     expect(problemsIn(right)).toEqual([]);
-    expect(appId(right)).toBe('com.hubnx.example');
+    expect(appId(right, 'ios')).toBe('com.hubnx.example');
+    expect(appId(right, 'android')).toBe('com.hubnx.example');
+    const named = {...right, appleName: 'phone'};
+    expect(problemsIn(named)).toEqual([]);
+    expect(appId(named, 'ios')).toBe('com.hubnx.example.phone');
+    expect(appId(named, 'android')).toBe('com.hubnx.example');
     expect(problemsIn({...right, web: {command: 'pnpm build', folder: 'local/phone-web'}, reasons: {location: 'hubnx Example shows where you stand on its map.'}})).toEqual([]);
     expect(problemsIn({...right, models: true})).toEqual([]);
     expect(problemsIn({...right, models: false})).toEqual([]);
@@ -25,6 +30,10 @@ describe('an app’s settings', () => {
   it.each<[string, Partial<PhoneApp>]>([
     ['slug', {slug: 'Example app'}],
     ['slug', {slug: '1example'}],
+    ['appleName', {appleName: 'Phone app'}],
+    ['appleName', {appleName: '1phone'}],
+    ['appleName', {appleName: ''}],
+    ['appleName', {appleName: true as never}],
     ['name', {name: 'A name too long for an icon'}],
     ['name', {name: ' Example'}],
     ['name', {name: '$1 & more'}],

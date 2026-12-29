@@ -2,8 +2,8 @@ import Capacitor
 
 /// The app's own site, as the phone reaches it.
 enum Site {
-    /// An app's ID is its site's address backwards: com.hubnx.globe and globe.hubnx.com.
-    static let host = (Bundle.main.bundleIdentifier ?? "").split(separator: ".").reversed().joined(separator: ".")
+    /// An app's ID starts with its site's address backwards: com.hubnx.globe and com.hubnx.globe.phone both have globe.hubnx.com.
+    static let host = (Bundle.main.bundleIdentifier ?? "").split(separator: ".").prefix(3).reversed().joined(separator: ".")
 
     /// Its cookies go along, and the phone keeps them for the app. No page is told of one (make/capacitor.ts leaves out the parts
     /// of Capacitor's own that would).

@@ -105,8 +105,8 @@ export async function checkInSimulators(app: PhoneApp, built: string, pictures: 
       };
       setTheme(id, 'light');
       install(id, built);
-      if (app.reasons.location) placeAt(id, appId(app), Place);
-      const {close} = open(id, appId(app), line => {
+      if (app.reasons.location) placeAt(id, appId(app, 'ios'), Place);
+      const {close} = open(id, appId(app, 'ios'), line => {
         const words = said(line);
         if (words) lines.push(words);
       });

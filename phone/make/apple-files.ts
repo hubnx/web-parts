@@ -6,11 +6,11 @@ import {change, xmlText} from './edit.ts';
 /** Capacitor's settings for the app on an iPhone or iPad. */
 export function appleConfig(app: PhoneApp): object {
   return {
-    appId: appId(app),
+    appId: appId(app, 'ios'),
     appName: app.name,
     webDir: 'www',
     // Free map and search services ask who calls, and a page at capacitor://localhost has no address to send them.
-    appendUserAgent: `${appId(app)}/${app.version}`,
+    appendUserAgent: `${appId(app, 'ios')}/${app.version}`,
     ios: {
       // The page keeps clear of the notch and the home bar itself, by its safe edges.
       contentInset: 'never',

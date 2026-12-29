@@ -65,7 +65,7 @@ export function makeAndroidProject(making: Making): string {
 
   const pages = join(main, 'assets', 'public');
   // Its name says which build this is, so that an app built from any other project isn't taken for this one's.
-  writeFileSync(join(pages, `built-as-${appId(app)}-${app.version}-${build}`), '');
+  writeFileSync(join(pages, `built-as-${appId(app, 'android')}-${app.version}-${build}`), '');
   rmSync(pagesOf(builds), {recursive: true, force: true});
   cpSync(pages, pagesOf(builds), {recursive: true});
   for (const name of filesIn(pages)) truncateSync(join(pages, name));

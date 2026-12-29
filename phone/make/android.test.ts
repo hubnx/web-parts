@@ -92,6 +92,13 @@ describe('the Android project', () => {
     expect(pictures).toEqual(['drawable-nodpi/icon.png']);
   });
 
+  it('keeps the usual store name when the app has another at Apple', () => {
+    const {work, read} = made({...app, appleName: 'phone'}, 'apple-named');
+    expect(read('app/build.gradle')).toContain('applicationId "com.hubnx.example"');
+    expect(JSON.parse(read('app/src/main/assets/capacitor.config.json'))).toMatchObject({appId: 'com.hubnx.example', appendUserAgent: 'com.hubnx.example/2.3.4'});
+    expect(existsSync(join(work, 'android', 'app', 'src', 'main', 'assets', 'public', 'built-as-com.hubnx.example-2.3.4-412'))).toBe(true);
+  });
+
   it('asks for nothing an app gives no reason for', () => {
     const {work, read} = made({...app, reasons: {}, opens: []}, 'plain');
     expect(read('app/src/main/AndroidManifest.xml')).not.toMatch(/LOCATION|mimeType/);

@@ -23,6 +23,7 @@ import type {PhoneApp} from '@hubnx/phone/settings';
 
 const app: PhoneApp = {
   slug: 'example', // com.hubnx.example, and the links of https://example.hubnx.com
+  appleName: 'phone', // only where another app of ours already has com.hubnx.example at Apple: this one is com.hubnx.example.phone there
   name: 'hubnx Example', // under the icon, where 13 letters fit, and in the phone's own questions; letters, numbers and spaces
   version: '1.0.0',
   web: {command: 'pnpm build', folder: 'dist'},
@@ -131,7 +132,7 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
   address, which should belong to one account at a time. `notices.clear()` only takes down those that show.
 
   ```jsonc
-  // POST https://api.push.apple.com/3/device/<address>, by HTTP/2, with apns-topic: com.hubnx.example and apns-push-type: alert
+  // POST https://api.push.apple.com/3/device/<address>, by HTTP/2, with apns-topic: com.hubnx.example (its name at Apple) and apns-push-type: alert
   {"aps": {"alert": {"title": "New booking", "body": "Tuesday, 10:00"}, "sound": "default"}, "page": "/bookings/12"}
   ```
 
@@ -149,7 +150,7 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
   customer say, since such a link would open the app's first page:
 
   ```jsonc
-  // /.well-known/apple-app-site-association (TEAMID: the Apple account's)
+  // /.well-known/apple-app-site-association (TEAMID: the Apple account's; then the app's name at Apple, with its `appleName` where it has one)
   {"applinks": {"details": [{"appIDs": ["TEAMID.com.hubnx.example"], "components": [{"/": "/api/*", "exclude": true}, {"/": "/*"}]}]},
    "webcredentials": {"apps": ["TEAMID.com.hubnx.example"]}} // for signsIn; Apple's own copy can be a day old
   // /.well-known/assetlinks.json (every SHA-256 fingerprint the Play Console shows: Google signs with more than one key)
