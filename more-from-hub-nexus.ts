@@ -3,10 +3,10 @@ import {escapeHtml} from './html.ts';
 /** Every live, public Hub Nexus app, in the order the sites list them. The one copy: each app's site imports it
  * and never keeps its own, since hand-kept copies drifted (one missed hubnx Meet and worded three rows differently).
  * An app's line is changed here, and every site picks it up at its next build. */
-export type ListedSlug = 'write' | 'music' | 'video' | 'photo' | 'agent' | 'meet' | 'typing' | 'globe' | 'desk';
+export type ListedSlug = 'write' | 'music' | 'video' | 'photo' | 'design' | 'agent' | 'meet' | 'typing' | 'globe' | 'desk';
 /** An app not yet released shows the list on its own pages but isn't on it, since no site names an app before it
  * ships. It moves into ListedSlug, with its row, at its release. */
-export type UnreleasedSlug = 'design' | 'pdf';
+export type UnreleasedSlug = 'pdf';
 export type AppSlug = ListedSlug | UnreleasedSlug;
 
 export interface HubNexusApp {
@@ -28,6 +28,8 @@ const hubNexusApps: readonly HubNexusApp[] = [
     line: 'a free video editor for Mac, Windows and Linux that captions your talk, cuts the long pauses and makes vertical shorts'},
   {slug: 'photo', name: 'hubnx Photo', address: 'https://photo.hubnx.com',
     line: 'a free photo editor in your browser that removes backgrounds, enlarges small pictures and resizes for every platform'},
+  {slug: 'design', name: 'hubnx Design', address: 'https://design.hubnx.com',
+    line: 'a free design app in your browser with templates for posts, flyers, logos and slides, and no watermark on any download'},
   {slug: 'agent', name: 'hubnx Agent', address: 'https://agent.hubnx.com',
     line: 'a free, open-source AI agent for Mac, Windows and Linux that asks before it acts and shows what it did'},
   {slug: 'meet', name: 'hubnx Meet', address: 'https://meet.hubnx.com',
