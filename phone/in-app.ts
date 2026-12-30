@@ -1,7 +1,7 @@
 // The app's half of phone.ts. A browser never loads this file.
 
 import {Capacitor, registerPlugin} from '@capacitor/core';
-import type {ModelFiles, ModelNumbers, NoticesState, OpenModel, Shared} from './phone.ts';
+import type {KeptFile, ModelFiles, ModelNumbers, NoticesState, OpenModel, Shared} from './phone.ts';
 import {nowAndOnReturn, positionBy, type PhonePosition} from './position.ts';
 
 // Only an app that gives its reason has the iPhone's part. On Android the page's own already asks as the app.
@@ -23,12 +23,17 @@ const PieceSize = 3 * 2 ** 18;
 /** A file's name as a phone can use it: the last part of a whole path, and never the name of a folder. */
 const nameOf = ({name}: File) => name.split(/[/\\]/).pop()!.replace(/^\.{1,2}$/, '') || 'file';
 
+/** Hands the phone a blob a piece of text at a time, since its bridge carries nothing else. */
+async function sendPieces(file: Blob, add: (bytes: string) => Promise<void>): Promise<void> {
+  for (let at = 0; at === 0 || at < file.size; at += PieceSize) {
+    await add(toBase64(new Uint8Array(await file.slice(at, at + PieceSize).arrayBuffer())));
+  }
+}
+
 /** Hands the phone a file, a piece of text at a time, since its bridge carries nothing else, and returns its number there. */
 async function hand(file: File): Promise<string> {
   const {id} = await Sharing.begin({name: nameOf(file)});
-  for (let at = 0; at === 0 || at < file.size; at += PieceSize) {
-    await Sharing.add({id, bytes: toBase64(new Uint8Array(await file.slice(at, at + PieceSize).arrayBuffer()))});
-  }
+  await sendPieces(file, bytes => Sharing.add({id, bytes}));
   return id;
 }
 /** Its kind alone: a recorder adds what it wrote it with (`video/mp4;codecs=avc1`), which no phone's library knows. */
@@ -49,13 +54,19 @@ const Opening = registerPlugin<{
   done(file: {url: string}): Promise<void>;
 }>('Opening');
 
+/** Reads a file on the phone through Capacitor's local address, without turning its bytes into text. */
+async function readLocalFile(url: string, name: string, options?: RequestInit): Promise<Blob> {
+  const src = Capacitor.convertFileSrc(url);
+  const answer = await (options ? fetch(src, options) : fetch(src));
+  // Not `ok`: Capacitor answers for films and sounds on an iPhone without a status, which reads as 0.
+  if (answer.status >= 400) throw new Error(`the phone could not read ${name}`);
+  return answer.blob();
+}
+
 export async function onOpened(heard: (file: Promise<File>) => void): Promise<void> {
   const read = async ({url, name, type}: {url: string; name: string; type: string}) => {
     try {
-      const answer = await fetch(Capacitor.convertFileSrc(url));
-      // Not `ok`: Capacitor answers for films and sounds on an iPhone without a status, which reads as 0.
-      if (answer.status >= 400) throw new Error(`the phone could not read ${name}`);
-      return new File([await answer.blob()], name, {type});
+      return new File([await readLocalFile(url, name)], name, {type});
     } finally {
       await Opening.done({url});
     }
@@ -156,4 +167,52 @@ export async function openModel({steps, weights}: ModelFiles): Promise<OpenModel
       await Models.close({id});
     },
   };
+}
+
+/** The phone's side, android/KeepingPlugin.java and apple/Keeping.swift: files the phone never clears on its own. */
+const Keeping = registerPlugin<{
+  begin(): Promise<{id: string}>;
+  add(piece: {id: string; bytes: string}): Promise<void>;
+  end(file: {id: string; name: string}): Promise<void>;
+  drop(file: {id: string}): Promise<void>;
+  list(): Promise<{files: KeptFile[]}>;
+  open(file: {name: string}): Promise<{url?: string; size?: number} | undefined>;
+  remove(file: {name: string}): Promise<void>;
+}>('Keeping');
+
+/** 1 to 120 letters, digits, `-`, `_` or `.`, never beginning with a dot, so no name leads out of the folder. */
+const KeptName = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,119}$/;
+
+function checkKeptName(name: string): string {
+  if (typeof name !== 'string' || !KeptName.test(name)) throw new Error('Invalid kept file name');
+  return name;
+}
+
+export const keptList = async (): Promise<KeptFile[]> => (await Keeping.list()).files;
+
+export async function keptRead(name: string): Promise<Blob | null> {
+  const opened = await Keeping.open({name: checkKeptName(name)});
+  if (!opened?.url) return null;
+  // A file may be replaced under the same name, so never read a cached copy of the old one.
+  const file = await readLocalFile(opened.url, name, {cache: 'no-store'});
+  if (file.size !== opened.size) throw new Error(`the phone could not read ${name} whole`);
+  return file;
+}
+
+export async function keptWrite(name: string, file: Blob): Promise<void> {
+  checkKeptName(name);
+  const {id} = await Keeping.begin();
+  try {
+    await sendPieces(file, bytes => Keeping.add({id, bytes}));
+    await Keeping.end({id, name});
+  } catch (error) {
+    try {
+      await Keeping.drop({id});
+    } catch {}
+    throw error;
+  }
+}
+
+export async function keptRemove(name: string): Promise<void> {
+  await Keeping.remove({name: checkKeptName(name)});
 }

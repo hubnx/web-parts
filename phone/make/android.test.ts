@@ -69,7 +69,20 @@ describe('the Android project', () => {
     expect(manifest).toContain('android:authorities="${applicationId}.fileprovider"');
     expect(read('app/src/main/res/xml/file_paths.xml')).toMatch(/<cache-path [^>]*path="\."/);
     expect(JSON.parse(read('app/src/main/assets/capacitor.config.json'))).toMatchObject({appId: 'com.hubnx.example', appendUserAgent: 'com.hubnx.example/2.3.4', server: {hostname: 'example.hubnx.com'}, plugins: {SystemBars: {insetsHandling: 'css'}, CapacitorCookies: {disabled: true}, CapacitorHttp: {disabled: true}}});
-    expect(JSON.parse(read('app/src/main/assets/capacitor.plugins.json')).map(({classpath}: {classpath: string}) => classpath)).toEqual(['com.hubnx.phone.SharingPlugin', 'com.hubnx.phone.OpeningPlugin']);
+    expect(JSON.parse(read('app/src/main/assets/capacitor.plugins.json')).map(({classpath}: {classpath: string}) => classpath)).toEqual(['com.hubnx.phone.SharingPlugin', 'com.hubnx.phone.KeepingPlugin', 'com.hubnx.phone.OpeningPlugin']);
+    const keeping = read('app/src/main/java/com/hubnx/phone/KeepingPlugin.java');
+    expect(keeping).toContain('@CapacitorPlugin(name = "Keeping")');
+    expect(keeping).toContain('getFilesDir()');
+    expect(keeping).toContain('FileChannel.open(part.toPath(), StandardOpenOption.WRITE)');
+    expect(keeping).not.toContain('FileOutputStream');
+    expect(keeping).toContain('force(true)');
+    expect(keeping).toContain('StandardOpenOption.READ');
+    expect(keeping).toContain('StandardCopyOption.ATOMIC_MOVE');
+    expect(keeping).toContain('.put("size", file.length())');
+    expect(keeping).toContain('if (inside == null) throw new IOException');
+    for (const method of ['begin', 'add', 'end', 'drop', 'list', 'open', 'remove']) {
+      expect(keeping).toMatch(new RegExp(`@PluginMethod\\s+public void ${method}\\(PluginCall call\\)`));
+    }
     const kinds = String.raw`<data android:mimeType="application/pdf" />\s*<data android:mimeType="image/\*" />\s*</intent-filter>`;
     expect(manifest).toMatch(new RegExp(String.raw`action.VIEW" />\s*<category android:name="android.intent.category.DEFAULT" />\s*<data android:scheme="content" />\s*${kinds}`));
     expect(manifest).toMatch(new RegExp(String.raw`action.SEND" />\s*<category android:name="android.intent.category.DEFAULT" />\s*${kinds}`));
@@ -102,6 +115,7 @@ describe('the Android project', () => {
   it('asks for nothing an app gives no reason for', () => {
     const {work, read} = made({...app, reasons: {}, opens: []}, 'plain');
     expect(read('app/src/main/AndroidManifest.xml')).not.toMatch(/LOCATION|mimeType/);
+    expect(read('app/src/main/assets/capacitor.plugins.json')).toContain('com.hubnx.phone.KeepingPlugin');
     expect(read('app/src/main/assets/capacitor.plugins.json')).not.toContain('Opening');
     expect(read('app/build.gradle')).not.toContain('onnxruntime');
     expect(read('app/src/main/assets/capacitor.plugins.json')).not.toContain('Models');

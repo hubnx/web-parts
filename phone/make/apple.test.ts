@@ -74,8 +74,17 @@ describe('the iPhone project', () => {
     expect(project.match(/CODE_SIGN_ENTITLEMENTS = App\/App\.entitlements;/g)).toHaveLength(2);
     expect(project.split('\n').filter(line => line.includes('Position.swift'))).toHaveLength(4);
     expect(read('App/Position.swift')).toContain('class PositionPlugin');
-    for (const file of ['Request.swift', 'SignIn.swift']) expect(project.split('\n').filter(line => line.includes(file))).toHaveLength(4);
-    expect(JSON.parse(read('App/capacitor.config.json'))).toMatchObject({appId: 'com.hubnx.example', appendUserAgent: 'com.hubnx.example/2.3.4', packageClassList: ['RequestPlugin', 'SharingPlugin', 'PositionPlugin', 'SignInPlugin', 'NoticesPlugin', 'OpeningPlugin'], plugins: {CapacitorCookies: {disabled: true}, CapacitorHttp: {disabled: true}}});
+    for (const file of ['Request.swift', 'Keeping.swift', 'SignIn.swift']) expect(project.split('\n').filter(line => line.includes(file))).toHaveLength(4);
+    const keeping = read('App/Keeping.swift');
+    expect(keeping).toContain('class KeepingPlugin');
+    expect(keeping).toContain('.applicationSupportDirectory');
+    expect(keeping).toContain('synchronize()');
+    expect(keeping).toContain('Darwin.rename(from, to) == 0 ? 0 : errno');
+    expect(keeping).toContain('Darwin.fsync');
+    expect(keeping).toContain('"size": size');
+    expect(keeping).toContain('"drop"');
+    expect(keeping).toContain('@objc func drop(_ call: CAPPluginCall)');
+    expect(JSON.parse(read('App/capacitor.config.json'))).toMatchObject({appId: 'com.hubnx.example', appendUserAgent: 'com.hubnx.example/2.3.4', packageClassList: ['RequestPlugin', 'SharingPlugin', 'KeepingPlugin', 'PositionPlugin', 'SignInPlugin', 'NoticesPlugin', 'OpeningPlugin'], plugins: {CapacitorCookies: {disabled: true}, CapacitorHttp: {disabled: true}}});
     expect(read('App/Notices.swift')).toContain('extension AppDelegate');
     expect(read('App/AppDelegate.swift')).toContain('class AppDelegate');
     expect(read('App/App.entitlements')).toMatch(/<key>aps-environment<\/key>\s*<string>production<\/string>\s*<\/dict>/);
@@ -87,7 +96,7 @@ describe('the iPhone project', () => {
     expect(read('App/public/phone-edges.css')).toMatch(/--edge-top.*img \{ -webkit-touch-callout: none; \}/s);
     expect(read('App.xcodeproj/project.pbxproj')).not.toMatch(/Position|SignIn|Notices|Opening/);
     expect(read('App/App.entitlements')).not.toMatch(/aps|webcredentials/);
-    expect(JSON.parse(read('App/capacitor.config.json'))).toMatchObject({packageClassList: ['RequestPlugin', 'SharingPlugin']});
+    expect(JSON.parse(read('App/capacitor.config.json'))).toMatchObject({packageClassList: ['RequestPlugin', 'SharingPlugin', 'KeepingPlugin']});
   });
 
   it('uses the app’s own Apple name when set, while keeping its site', () => {

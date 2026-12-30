@@ -111,3 +111,15 @@ export type OpenModel = {
 export const models: null | {open(files: ModelFiles): Promise<OpenModel>} = phone !== 'android' ? null : {
   open: async files => (await inApp)!.openModel(files),
 };
+
+export type KeptFile = {name: string; size: number; changed: number};
+
+/** Files of the app's own: they stay until the app removes them, or is removed itself. Null in a browser. */
+export const kept = !phone ? null : {
+  list: async (): Promise<KeptFile[]> => (await inApp)!.keptList(),
+  /** Null when there is none of that name. */
+  read: async (name: string): Promise<Blob | null> => (await inApp)!.keptRead(name),
+  /** The whole file or nothing: what stood under this name stays until the new one is safely stored. */
+  write: async (name: string, file: Blob): Promise<void> => (await inApp)!.keptWrite(name, file),
+  remove: async (name: string): Promise<void> => (await inApp)!.keptRemove(name),
+};

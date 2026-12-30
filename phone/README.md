@@ -81,7 +81,7 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
 [data-phone] .header { padding-top: var(--edge-top, 0px); } /* and --edge-right, --edge-bottom, --edge-left */
 ```
 
-`import {models, notices, onOpened, phone, phoneFetch, save, share, signIn} from '@hubnx/phone'`:
+`import {kept, models, notices, onOpened, phone, phoneFetch, save, share, signIn} from '@hubnx/phone'`:
 
 | | In the app | In a browser |
 |---|---|---|
@@ -89,6 +89,7 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
 | `share({title, text, url, files})` | The phone's share sheet | The browser's own; `false` where there is none for these, for a Copy or a Save button to take over |
 | `save(file)` | Always a new file. Android: with the phone's downloads, under its own name, or beside one that has it: `a-list (1).txt`; a picture among them is in its library too. The phone shows nothing of it, so say where it went. iPhone: the share sheet, with Photos and Files in it; `false` when they closed it. Android 8 and 9: the share sheet too, and always `false`, since it never says what became of the file | A download |
 | `onOpened(heard)` | Hears each file a person opens with the app from another one, as a promise of it, for the kinds the settings name: `opens: ['pdf', 'image', 'video', 'audio']` | Never calls back |
+| `kept` | `list()`, `read(name)`, `write(name, file)` and `remove(name)`: files in the app's own folder, which stay when the phone clears what a page keeps. A write stores the whole file or nothing | `null` |
 | `notices` | On an iPhone `state()`, `address()`, `clear()` and `off()`, for its notices (below); on Android `null`: no web view there has any, so an app that lives by them is better one of Google's Trusted Web Activities, whose pages Chrome draws | `null`: the web's own push does it |
 | `models` | On Android, where the settings say `models: true`: `open({steps, weights})` opens an ONNX model, its `steps` a file among the app's pages (`'/models/x/model.onnx'`) or bytes, its `weights` such files by the names the model gives them. It has `inputs`, `outputs`, `run(inputs)` and `close()`; numbers cross as bytes, `float32` or `float16`. `null` on an iPhone | `null`: the page runs its own |
 | `phoneFetch(address, options)` | On an iPhone, sent by the phone itself: `/api/me` to the app's own site, with its cookies; to any other site without | `fetch` |

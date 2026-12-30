@@ -8,8 +8,8 @@ import {startProject, type Making} from './capacitor.ts';
 import {EdgesFile} from './pages.ts';
 import {answerOf, runLogged} from './run-tool.ts';
 
-/** Our own Swift parts: two in every app, and one for each permission an app gives a reason for. Apple refuses the code of one without. */
-const Always = ['Request', 'Sharing'];
+/** Our own Swift parts: three in every app, and one for each permission an app gives a reason for. Apple refuses the code of one without. */
+const Always = ['Request', 'Sharing', 'Keeping'];
 const PartFor = {location: 'Position'} as const;
 
 /** Xcode's folder: the one this Mac uses, unless that is only the command line tools, which build no iPhone app. */

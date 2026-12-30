@@ -379,3 +379,177 @@ describe('AI models on Android', () => {
     expect(ofModels().at(-1)).toEqual(['Models.close', {id: 'm2'}]);
   });
 });
+
+describe('kept files on the phone', () => {
+  const ofKeeping = () => asked.filter(([name]) => name.startsWith('Keeping.'));
+
+  it('are null in a browser', async () => {
+    expect((await onPage(undefined)).kept).toBeNull();
+  });
+
+  it.each(['android', 'ios'])('writes a file in pieces in order, lists, reads without caching and removes (%s)', async mark => {
+    const {kept} = await onPage(mark);
+    expect(kept).not.toBeNull();
+    let nextId = 1;
+    const body = new Uint8Array([0, 1, 128, 255]);
+    answer = (what, options) => {
+      if (what === 'Keeping.begin') return {id: `k${nextId++}`};
+      if (what === 'Keeping.list') return {files: [{name: 'design-1.bin', size: 786_433, changed: 1_700_000_000_000}]};
+      if (what === 'Keeping.open') {
+        const {name} = options as {name: string};
+        return name === 'empty' ? {url: 'file:///data/kept/empty', size: 0} : {url: 'file:///data/kept/design-1.bin', size: body.length};
+      }
+      return undefined;
+    };
+
+    const long = new Blob([new Uint8Array(786_433).fill(7)]);
+    await kept!.write('design-1.bin', long);
+    expect(ofKeeping()).toEqual([
+      ['Keeping.begin', undefined],
+      ['Keeping.add', {id: 'k1', bytes: 'BwcH'.repeat(262_144)}],
+      ['Keeping.add', {id: 'k1', bytes: 'Bw=='}],
+      ['Keeping.end', {id: 'k1', name: 'design-1.bin'}],
+    ]);
+
+    asked.splice(0);
+    await kept!.write('empty', new Blob([]));
+    expect(ofKeeping()).toEqual([
+      ['Keeping.begin', undefined],
+      ['Keeping.add', {id: 'k2', bytes: ''}],
+      ['Keeping.end', {id: 'k2', name: 'empty'}],
+    ]);
+
+    expect(await kept!.list()).toEqual([{name: 'design-1.bin', size: 786_433, changed: 1_700_000_000_000}]);
+
+    // An iPhone app's films and sounds come without a status.
+    const fetched = vi.fn(async (url: string) => {
+      const bytes = url.endsWith('/empty') ? new Uint8Array() : body;
+      return mark === 'ios' ? Object.defineProperties(new Response(bytes), {status: {value: 0}, ok: {value: false}}) : new Response(bytes);
+    });
+    vi.stubGlobal('fetch', fetched);
+    const read = await kept!.read('design-1.bin');
+    expect(read).not.toBeNull();
+    expect(new Uint8Array(await read!.arrayBuffer())).toEqual(body);
+    expect(fetched).toHaveBeenCalledWith('capacitor://localhost/_capacitor_file_/data/kept/design-1.bin', {cache: 'no-store'});
+
+    const empty = await kept!.read('empty');
+    expect(empty?.size).toBe(0);
+
+    asked.splice(0);
+    await kept!.remove('design-1.bin');
+    expect(ofKeeping()).toEqual([['Keeping.remove', {name: 'design-1.bin'}]]);
+  });
+
+  it('returns null when a file is missing, and fails loudly when reading an open file fails or comes back the wrong size', async () => {
+    const {kept} = await onPage('android');
+    const fetched = vi.fn(async () => new Response('', {status: 404}));
+    vi.stubGlobal('fetch', fetched);
+
+    answer = undefined;
+    expect(await kept!.read('missing.bin')).toBeNull();
+    answer = {};
+    expect(await kept!.read('missing.bin')).toBeNull();
+    expect(fetched).not.toHaveBeenCalled();
+
+    answer = {url: 'file:///data/kept/broken.bin', size: 10};
+    await expect(kept!.read('broken.bin')).rejects.toThrow('could not read broken.bin');
+
+    // Capacitor answers empty for cordova.json or a file it cannot read.
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('')));
+    answer = {url: 'file:///data/kept/cordova.json', size: 120};
+    await expect(kept!.read('cordova.json')).rejects.toThrow('could not read cordova.json whole');
+
+    // Truncated, oversized, or missing size must all fail instead of handing back partial or wrong bytes.
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('abc')));
+    answer = {url: 'file:///data/kept/short.bin', size: 10};
+    await expect(kept!.read('short.bin')).rejects.toThrow('could not read short.bin whole');
+    answer = {url: 'file:///data/kept/long.bin', size: 2};
+    await expect(kept!.read('long.bin')).rejects.toThrow('could not read long.bin whole');
+    answer = {url: 'file:///data/kept/nosize.bin'};
+    await expect(kept!.read('nosize.bin')).rejects.toThrow('could not read nosize.bin whole');
+  });
+
+  it('keeps concurrent writes under one name under separate ids, drops hidden files on failure, and throws the first error', async () => {
+    const {kept} = await onPage('android');
+    let nextId = 1;
+    answer = what => (what === 'Keeping.begin' ? {id: `w${nextId++}`} : undefined);
+    await Promise.all([
+      kept!.write('same.bin', new Blob(['first'])),
+      kept!.write('same.bin', new Blob(['second'])),
+    ]);
+    expect(ofKeeping().filter(([what]) => what === 'Keeping.end')).toEqual(
+      expect.arrayContaining([
+        ['Keeping.end', {id: 'w1', name: 'same.bin'}],
+        ['Keeping.end', {id: 'w2', name: 'same.bin'}],
+      ]),
+    );
+    expect(ofKeeping()).toContainEqual(['Keeping.add', {id: 'w1', bytes: Buffer.from('first').toString('base64')}]);
+    expect(ofKeeping()).toContainEqual(['Keeping.add', {id: 'w2', bytes: Buffer.from('second').toString('base64')}]);
+    expect(ofKeeping().filter(([what]) => what === 'Keeping.drop')).toEqual([]);
+
+    // Failure during add drops the hidden file and reports the add error.
+    asked.splice(0);
+    answer = what => {
+      if (what === 'Keeping.begin') return {id: 'full'};
+      if (what === 'Keeping.add') throw new Error('ENOSPC: No space left on device');
+      return undefined;
+    };
+    await expect(kept!.write('same.bin', new Blob(['data']))).rejects.toThrow('ENOSPC');
+    expect(ofKeeping()).toEqual([
+      ['Keeping.begin', undefined],
+      ['Keeping.add', {id: 'full', bytes: Buffer.from('data').toString('base64')}],
+      ['Keeping.drop', {id: 'full'}],
+    ]);
+
+    // Failure during end reaches the caller and drops the hidden file first.
+    asked.splice(0);
+    let droppedBeforeReject = false;
+    answer = what => {
+      if (what === 'Keeping.begin') return {id: 'ended'};
+      if (what === 'Keeping.end') throw new Error('The file being written is gone');
+      if (what === 'Keeping.drop') return Promise.resolve().then(() => { droppedBeforeReject = true; });
+      return undefined;
+    };
+    await expect(kept!.write('same.bin', new Blob(['data']))).rejects.toThrow('The file being written is gone');
+    expect(droppedBeforeReject).toBe(true);
+    expect(ofKeeping()).toEqual([
+      ['Keeping.begin', undefined],
+      ['Keeping.add', {id: 'ended', bytes: Buffer.from('data').toString('base64')}],
+      ['Keeping.end', {id: 'ended', name: 'same.bin'}],
+      ['Keeping.drop', {id: 'ended'}],
+    ]);
+
+    // Failure reading a piece of the Blob drops the hidden file and still throws the read error even if drop fails.
+    asked.splice(0);
+    answer = what => {
+      if (what === 'Keeping.begin') return {id: 'broken-blob'};
+      if (what === 'Keeping.drop') throw new Error('drop failed');
+      return undefined;
+    };
+    const unreadable = Object.assign(new Blob(['data']), {
+      slice: () => ({arrayBuffer: () => Promise.reject(new Error('blob read failed'))}) as unknown as Blob,
+    });
+    await expect(kept!.write('same.bin', unreadable)).rejects.toThrow('blob read failed');
+    expect(ofKeeping()).toEqual([
+      ['Keeping.begin', undefined],
+      ['Keeping.drop', {id: 'broken-blob'}],
+    ]);
+  });
+
+  it('refuses invalid names before calling the phone, and accepts the full allowed range', async () => {
+    const {kept} = await onPage('ios');
+    const bad = ['', '.', '..', '.hidden', '../escape', 'a/b', 'a\\b', 'a b', 'a\nb', 'a\0b', 'café', 'a?b', 'a'.repeat(121)];
+    for (const name of bad) {
+      await expect(kept!.read(name)).rejects.toThrow(/Invalid kept file name/);
+      await expect(kept!.write(name, new Blob(['x']))).rejects.toThrow(/Invalid kept file name/);
+      await expect(kept!.remove(name)).rejects.toThrow(/Invalid kept file name/);
+    }
+    expect(ofKeeping()).toEqual([]);
+
+    answer = undefined;
+    for (const name of ['a', '0', '-', '_', 'a..b', 'a'.repeat(120)]) {
+      expect(await kept!.read(name)).toBeNull();
+    }
+    expect(ofKeeping()).toHaveLength(6);
+  });
+});
