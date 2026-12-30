@@ -11,13 +11,13 @@ function part(name: string, bytes: Buffer): Buffer {
 }
 
 /** `kind` is the PNG's own number: 0 grey, 2 colour, 3 a table of colours, 4 and 6 the first two with transparency. */
-export function png({width = 4, height = width, kind = 2, bits = 8, colour = [0, 0, 0], more = []}: {width?: number; height?: number; kind?: number; bits?: number; colour?: number[]; more?: [string, Buffer][]}): Buffer {
+export function png({width = 4, height = width, kind = 2, bits = 8, colour = [0, 0, 0], alpha = 255, more = []}: {width?: number; height?: number; kind?: number; bits?: number; colour?: number[]; alpha?: number; more?: [string, Buffer][]}): Buffer {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
   header.set([bits, kind], 8);
   const whole = (values: number[]) => values.flatMap(value => (bits === 16 ? [value, value] : [value]));
-  const pixel = kind === 3 ? [1] : whole([...(kind === 0 || kind === 4 ? colour.slice(0, 1) : colour), ...(kind === 4 || kind === 6 ? [255] : [])]);
+  const pixel = kind === 3 ? [1] : whole([...(kind === 0 || kind === 4 ? colour.slice(0, 1) : colour), ...(kind === 4 || kind === 6 ? [alpha] : [])]);
   const row = Buffer.from([0, ...Array.from({length: width}, () => pixel).flat()]);
   return Buffer.concat([
     Buffer.from('89504e470d0a1a0a', 'hex'),

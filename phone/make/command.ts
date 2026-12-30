@@ -19,7 +19,7 @@ const Help = `phone <command>, in the folder of an app with a phone.config.ts:
 async function release(folder: string, what: string, make: (making: Making) => Promise<string>): Promise<void> {
   const app = await readSettings(folder);
   const builds = buildsFolder(folder);
-  const commit = committed(folder, [SettingsFile, app.icon]);
+  const commit = committed(folder, [SettingsFile, app.icon, ...(app.iconShape !== undefined ? [app.iconShape] : [])]);
   const made = await make({app, folder, web: makeWebFiles(app, folder), builds, build: commit.build});
   // The build itself may have written into the app's files, or someone committed meanwhile: then this isn't what the commit makes.
   if (committed(folder).id !== commit.id) throw new Error('The folder moved on to another commit while this was made.');

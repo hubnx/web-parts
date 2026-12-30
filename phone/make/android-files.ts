@@ -74,6 +74,11 @@ const xml = (inside: string) => `<?xml version="1.0" encoding="utf-8"?>\n${insid
 const colours = (named: Record<string, string>) =>
   xml(`<resources>\n${Object.entries(named).map(([name, colour]) => `    <color name="${name}">${colour}</color>`).join('\n')}\n</resources>`);
 const turns = (does: boolean) => xml(`<resources>\n    <bool name="turns">${does}</bool>\n</resources>`);
+const iconLayer = (tag: string, drawable: string) => `    <${tag}>
+        <inset android:inset="16.67%">
+            <bitmap android:src="@drawable/${drawable}" android:gravity="fill" android:mipMap="true" />
+        </inset>
+    </${tag}>`;
 
 /** Every resource the app shows, in the place of the template's, which are Capacitor's own pictures. */
 export function androidResources(app: PhoneApp, iconEdge: string): Record<string, string> {
@@ -96,11 +101,7 @@ export function androidResources(app: PhoneApp, iconEdge: string): Record<string
     // Phones cut their own shape out of the middle two thirds, so there the whole picture goes.
     'mipmap-anydpi-v26/ic_launcher.xml': xml(`<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/icon_edge" />
-    <foreground>
-        <inset android:inset="16.67%">
-            <bitmap android:src="@drawable/icon" android:gravity="fill" android:mipMap="true" />
-        </inset>
-    </foreground>
+${iconLayer('foreground', 'icon')}${app.iconShape !== undefined ? `\n${iconLayer('monochrome', 'icon_shape')}` : ''}
 </adaptive-icon>`),
   };
 }

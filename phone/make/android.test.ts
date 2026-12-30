@@ -177,6 +177,60 @@ describe('the Android project', () => {
     expect(read('app/src/main/res/values-sw600dp/bools.xml')).toContain('<bool name="turns">true</bool>');
     const pictures = readdirSync(join(work, 'android', 'app', 'src', 'main', 'res'), {recursive: true, encoding: 'utf8'}).filter(name => name.endsWith('.png'));
     expect(pictures).toEqual(['drawable-nodpi/icon.png']);
+    const launcher = read('app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml');
+    expect(launcher).toBe(`<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/icon_edge" />
+    <foreground>
+        <inset android:inset="16.67%">
+            <bitmap android:src="@drawable/icon" android:gravity="fill" android:mipMap="true" />
+        </inset>
+    </foreground>
+</adaptive-icon>
+`);
+    if (process.platform === 'darwin') execFileSync('xmllint', ['--noout', '-'], {input: launcher});
+  });
+
+  it('adds a monochrome layer to the adaptive icon when iconShape is set', () => {
+    const shape = png({width: 1024, kind: 6, colour: [255, 255, 255], alpha: 0});
+    writeFileSync(join(folder, 'shape.png'), shape);
+    const {work, read} = made({...app, iconShape: 'shape.png'}, 'monochrome');
+    const pictures = readdirSync(join(work, 'android', 'app', 'src', 'main', 'res'), {recursive: true, encoding: 'utf8'}).filter(name => name.endsWith('.png')).sort();
+    expect(pictures).toEqual(['drawable-nodpi/icon.png', 'drawable-nodpi/icon_shape.png']);
+    expect(readFileSync(join(work, 'android', 'app', 'src', 'main', 'res', 'drawable-nodpi', 'icon_shape.png')).equals(shape)).toBe(true);
+    const launcher = read('app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml');
+    expect(launcher).toBe(`<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/icon_edge" />
+    <foreground>
+        <inset android:inset="16.67%">
+            <bitmap android:src="@drawable/icon" android:gravity="fill" android:mipMap="true" />
+        </inset>
+    </foreground>
+    <monochrome>
+        <inset android:inset="16.67%">
+            <bitmap android:src="@drawable/icon_shape" android:gravity="fill" android:mipMap="true" />
+        </inset>
+    </monochrome>
+</adaptive-icon>
+`);
+    if (process.platform === 'darwin') execFileSync('xmllint', ['--noout', '-'], {input: launcher});
+  });
+
+  it('refuses an iconShape that is missing, not a 1024 PNG, or solid at its corner', () => {
+    writeFileSync(join(folder, 'not-a-png.png'), '<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+    writeFileSync(join(folder, 'small-shape.png'), png({width: 512, kind: 6, colour: [255, 255, 255], alpha: 0}));
+    writeFileSync(join(folder, 'solid-rgb.png'), png({width: 1024, kind: 2, colour: [255, 255, 255]}));
+    writeFileSync(join(folder, 'solid-rgba.png'), png({width: 1024, kind: 6, colour: [255, 255, 255], alpha: 255}));
+    for (const [file, reason] of [
+      ['missing-shape.png', 'there is no such file'],
+      ['not-a-png.png', 'not a whole PNG'],
+      ['small-shape.png', '512 × 512'],
+      ['solid-rgb.png', 'not transparent'],
+      ['solid-rgba.png', 'not transparent'],
+    ] as const) {
+      expect(() => made({...app, iconShape: file}, `bad-${file}`)).toThrow(new RegExp(`iconShape: ${file.replace('.', '\\.')}: .*${reason}`));
+    }
   });
 
   it('keeps the usual store name when the app has another at Apple', () => {

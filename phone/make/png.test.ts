@@ -31,3 +31,40 @@ describe('an icon', () => {
     expect(cornerColour(png({kind: 0, colour: [200]}))).toBe('#c8c8c8');
   });
 });
+
+describe('an icon shape', () => {
+  it('passes at 1024 pixels when its corner is transparent, however the PNG holds it', () => {
+    for (const options of [
+      {width: 1024, kind: 6, bits: 8, colour: [255, 255, 255], alpha: 0},
+      {width: 1024, kind: 6, bits: 16, colour: [255, 255, 255], alpha: 0},
+      {width: 1024, kind: 4, bits: 8, colour: [255], alpha: 0},
+      {width: 1024, kind: 4, bits: 16, colour: [255], alpha: 0},
+      {width: 1024, kind: 3, colour: [255, 255, 255], more: [['tRNS', Buffer.from([255, 0])]] as [string, Buffer][]},
+      {width: 1024, kind: 0, colour: [200], more: [['tRNS', Buffer.from([0, 200])]] as [string, Buffer][]},
+      {width: 1024, kind: 2, colour: [10, 20, 30], more: [['tRNS', Buffer.from([0, 10, 0, 20, 0, 30])]] as [string, Buffer][]},
+    ]) expect(iconProblem(png(options), 'shape')).toBeNull();
+  });
+
+  it('is refused when its corner is not transparent', () => {
+    for (const options of [
+      {width: 1024, kind: 2, colour: [255, 255, 255]},
+      {width: 1024, kind: 6, colour: [255, 255, 255], alpha: 255},
+      {width: 1024, kind: 6, colour: [255, 255, 255], alpha: 128},
+      {width: 1024, kind: 6, bits: 16, colour: [255, 255, 255], alpha: 1},
+      {width: 1024, kind: 4, colour: [255], alpha: 255},
+      {width: 1024, kind: 3, colour: [255, 255, 255]},
+      {width: 1024, kind: 3, colour: [255, 255, 255], more: [['tRNS', Buffer.from([0, 255])]] as [string, Buffer][]},
+      {width: 1024, kind: 0, colour: [200], more: [['tRNS', Buffer.from([0, 199])]] as [string, Buffer][]},
+    ]) expect(iconProblem(png(options), 'shape')).toContain('transparent');
+  });
+
+  it('is refused at another size or when it is no whole PNG', () => {
+    expect(iconProblem(png({width: 512, kind: 6, alpha: 0}), 'shape')).toContain('512 × 512');
+    expect(iconProblem(Buffer.from('not a png'), 'shape')).toBe('it is not a whole PNG');
+    expect(iconProblem(png({width: 1024, kind: 6, alpha: 0}).subarray(0, -1), 'shape')).toBe('it is not a whole PNG');
+    const broken = Buffer.from(png({width: 1024, kind: 6, alpha: 0}));
+    const at = broken.indexOf('IDAT') + 5;
+    broken[at] = broken[at]! ^ 0xff;
+    expect(iconProblem(broken, 'shape')).toBe('it is not a whole PNG');
+  });
+});

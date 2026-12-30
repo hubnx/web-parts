@@ -10,15 +10,22 @@ import {answerOf} from './run-tool.ts';
 
 export const SettingsFile = 'phone.config.ts';
 
+/** Why a setting's picture in `folder` fails `iconProblem`, in words that name both, or null when it passes. */
+export function pictureProblem(folder: string, setting: 'icon' | 'iconShape', file: string): string | null {
+  const path = join(folder, file);
+  const wrong = statSync(path, {throwIfNoEntry: false})?.isFile() ? iconProblem(readFileSync(path), setting === 'icon' ? 'icon' : 'shape') : 'there is no such file';
+  return wrong ? `${setting}: ${file}: ${wrong}` : null;
+}
+
 /** The app's settings, or an error that names everything wrong with them. */
 export async function readSettings(folder: string): Promise<PhoneApp> {
   const file = join(folder, SettingsFile);
   if (!existsSync(file)) throw new Error(`${SettingsFile}: this folder has none (${folder})`);
   const app = (await import(pathToFileURL(file).href) as {default: PhoneApp}).default;
   const problems = problemsIn(app);
-  const icon = join(folder, app.icon);
-  const wrongIcon = statSync(icon, {throwIfNoEntry: false})?.isFile() ? iconProblem(readFileSync(icon)) : 'there is no such file';
-  if (wrongIcon) problems.push(`icon: ${app.icon}: ${wrongIcon}`);
+  for (const wrong of [pictureProblem(folder, 'icon', app.icon), app.iconShape !== undefined ? pictureProblem(folder, 'iconShape', app.iconShape) : null]) {
+    if (wrong) problems.push(wrong);
+  }
   if (problems.length) throw new Error(`${SettingsFile}:\n${problems.map(problem => `  ${problem}`).join('\n')}`);
   return app;
 }

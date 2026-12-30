@@ -62,8 +62,8 @@ describe('phone', () => {
     expect(phone('android', '--by', 'true')).toMatchObject({status: 1, said: expect.stringMatching(/in no commit[^]*web\/more\.html/)});
     rmSync(join(app, 'web', 'more.html'));
     const settings = readFileSync(join(app, 'phone.config.ts'), 'utf8');
-    writeFileSync(join(app, 'phone.config.ts'), settings.replace("'1.0.0'", "'one'").replace("'icon.png'", "'none.png'"));
-    expect(phone('android')).toMatchObject({status: 1, said: expect.stringMatching(/version: three numbers[^]*none\.png: there is no such file/)});
+    writeFileSync(join(app, 'phone.config.ts'), settings.replace("'1.0.0'", "'one'").replace("'icon.png'", "'none.png', iconShape: 'none-shape.png'"));
+    expect(phone('android')).toMatchObject({status: 1, said: expect.stringMatching(/version: three numbers[^]*none\.png: there is no such file[^]*iconShape: none-shape\.png: there is no such file/)});
     writeFileSync(join(app, 'phone.config.ts'), settings);
   });
 
@@ -73,6 +73,9 @@ describe('phone', () => {
     writeFileSync(join(app, 'local', 'mine.png'), png({width: 1024}));
     commit(settings.replace("'icon.png'", "'local/mine.png'"));
     expect(phone('android', '--by', 'true')).toMatchObject({status: 1, said: expect.stringMatching(/in no commit[^]*local\/mine\.png/)});
+    writeFileSync(join(app, 'local', 'shape.png'), png({width: 1024, kind: 6, colour: [255, 255, 255], alpha: 0}));
+    commit(settings.replace("icon: 'icon.png'", "icon: 'icon.png', iconShape: 'local/shape.png'"));
+    expect(phone('android', '--by', 'true')).toMatchObject({status: 1, said: expect.stringMatching(/in no commit[^]*local\/shape\.png/)});
     commit(settings.replace('rm -rf dist && cp -R web dist', 'true'));
     // Older than the second a disk's clock is given.
     await new Promise(done => setTimeout(done, 1200));

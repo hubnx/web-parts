@@ -35,6 +35,11 @@ export type PhoneApp = {
   web: {command: string; folder: string};
   /** A square PNG, 1024 pixels wide, with no transparency: each phone rounds it itself. */
   icon: string;
+  /**
+   * The icon's shape alone: a PNG of 1024 × 1024 pixels, white on a transparent ground, the shape where it stands in `icon`.
+   * Android draws it in the phone's own colour when the person themes their icons. An iPhone doesn't use it.
+   */
+  iconShape?: string;
   /** The page's own background in each theme, shown while the page opens: `#rrggbb`. */
   background: {light: string; dark: string};
   /**

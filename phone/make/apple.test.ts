@@ -1,7 +1,7 @@
 // Makes a real project from the installed Capacitor's own template, so a new version whose files moved fails here first.
 
 import {execFileSync} from 'node:child_process';
-import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {afterAll, beforeAll, describe, expect, it, vi} from 'vitest';
@@ -156,6 +156,26 @@ describe('the iPhone project', () => {
     const plist = made({...app, turns: false}, 'upright')('App/Info.plist');
     const [phone, tablet] = [...plist.matchAll(/<key>UISupportedInterfaceOrientations(?:~ipad)?<\/key>\s*<array>([^]*?)<\/array>/g)].map(([, list]) => list!.match(/<string>/g)!.length);
     expect([phone, tablet]).toEqual([1, 4]);
+  });
+
+  it('never changes when iconShape is set', () => {
+    writeFileSync(join(folder, 'shape.png'), 'the shape');
+    const build = (settings: PhoneApp, name: string) => {
+      const builds = join(folder, name);
+      mkdirSync(builds);
+      const project = makeAppleProject({app: settings, folder, web: join(folder, 'dist'), builds, build: 412});
+      return Object.fromEntries(
+        readdirSync(project, {recursive: true, encoding: 'utf8'})
+          .filter(file => statSync(join(project, file)).isFile())
+          .sort()
+          .map(file => [file, readFileSync(join(project, file))]),
+      );
+    };
+    const without = build(app, 'no-shape');
+    const withShape = build({...app, iconShape: 'shape.png'}, 'with-shape');
+    expect(Object.keys(withShape).length).toBeGreaterThan(0);
+    expect(Object.keys(withShape)).toEqual(Object.keys(without));
+    for (const file of Object.keys(without)) expect(withShape[file]!.equals(without[file]!), file).toBe(true);
   });
 });
 

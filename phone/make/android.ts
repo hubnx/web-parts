@@ -5,7 +5,7 @@
 import {cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, truncateSync, writeFileSync} from 'node:fs';
 import {basename, dirname, join} from 'node:path';
 import {appId} from '../settings.ts';
-import {packagesFolder, shellFile} from './app-folder.ts';
+import {packagesFolder, pictureProblem, shellFile} from './app-folder.ts';
 import {androidBuild, androidConfig, androidManifest, androidResources} from './android-files.ts';
 import {startProject, type Making} from './capacitor.ts';
 import {change} from './edit.ts';
@@ -26,6 +26,8 @@ const filesIn = (folder: string): string[] =>
 /** Makes the project afresh and returns its folder, which holds all that `./gradlew bundleRelease` in `android/` needs. */
 export function makeAndroidProject(making: Making): string {
   const {app, folder, builds, build} = making;
+  const wrongShape = app.iconShape !== undefined ? pictureProblem(folder, 'iconShape', app.iconShape) : null;
+  if (wrongShape) throw new Error(wrongShape);
   const work = startProject(making, 'android', androidConfig(app));
   const main = join(work, 'android', 'app', 'src', 'main');
   const rewrite = (file: string, by: (text: string) => string) => writeFileSync(join(work, 'android', file), by(readFileSync(join(work, 'android', file), 'utf8')));
@@ -52,6 +54,7 @@ export function makeAndroidProject(making: Making): string {
   }
   mkdirSync(join(resources, 'drawable-nodpi'));
   cpSync(icon, join(resources, 'drawable-nodpi', 'icon.png'));
+  if (app.iconShape !== undefined) cpSync(join(folder, app.iconShape), join(resources, 'drawable-nodpi', 'icon_shape.png'));
 
   const java = join(main, 'java');
   rmSync(java, {recursive: true});
