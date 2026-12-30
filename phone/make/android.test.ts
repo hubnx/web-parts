@@ -55,6 +55,45 @@ beforeAll(() => {
 });
 
 describe('the Android project', () => {
+  it('asks for the whole site by default and adds just the named paths to the same verified filter', () => {
+    const file = 'app/src/main/AndroidManifest.xml';
+    const usual = made(app, 'all-links').read(file);
+    const host = '                <data android:scheme="https" android:host="example.hubnx.com" />';
+    expect(usual.match(/android:autoVerify="true"/g)).toHaveLength(1);
+    expect(usual).toContain(`${host}
+            </intent-filter>`);
+    const links = ['/', '/about/', '/about', '/song/*'];
+    const named = made({...app, links}, 'named-links').read(file);
+    expect(named).toBe(usual.replace(host, `${host}
+                <data android:path="/" />
+                <data android:path="/about/" />
+                <data android:path="/about" />
+                <data android:pathPrefix="/song/" />`));
+    if (process.platform === 'darwin') execFileSync('xmllint', ['--noout', '-'], {input: named});
+  });
+
+  it('leaves Open with and Share alone when no site links open the app', () => {
+    const file = 'app/src/main/AndroidManifest.xml';
+    const usual = made(app, 'with-links').read(file);
+    const verified = /\n +<intent-filter android:autoVerify="true">[^]*?<\/intent-filter>\n/;
+    expect(usual).toMatch(verified);
+    expect(usual).toContain('android:scheme="content"');
+    expect(usual).toContain('android.intent.action.SEND');
+    const none = made({...app, links: []}, 'no-links').read(file);
+    expect(none).toBe(usual.replace(verified, ''));
+  });
+
+  it.each(['/feedback/', '/feedback', '/assets/', '/About/'])('stops when the app has no page for %s', link => {
+    expect(() => made({...app, links: ['/about/', link]}, `missing${link.replaceAll('/', '-')}`)).toThrow(`"${link}"`);
+  });
+
+  it('needs index.html for a link to the first page', () => {
+    const web = join(folder, 'without-index');
+    put(web, {'about/index.html': pages['about/index.html']});
+    const making = {app: {...app, links: ['/']}, folder, web, builds: join(folder, 'missing-root'), build: 412};
+    expect(() => makeAndroidProject(making)).toThrow(/links: "\/".*index\.html/);
+  });
+
   it('carries the app’s settings and our own parts', () => {
     const {work, read} = made(app, 'whole');
     const gradle = read('app/build.gradle');

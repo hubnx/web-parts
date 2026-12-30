@@ -47,6 +47,24 @@ beforeAll(() => {
 });
 
 describe('the iPhone project', () => {
+  it.each([true, false])('leaves the choice of pages to the site unless links is empty (signsIn %s)', signsIn => {
+    const settings = {...app, signsIn};
+    const file = 'App/App.entitlements';
+    const usual = made(settings, `all-links-${signsIn}`)(file);
+    const named = made({...settings, links: ['/about/', '/song/*']}, `named-links-${signsIn}`)(file);
+    expect(named).toBe(usual);
+    const domains = '\t<key>com.apple.developer.associated-domains</key>\n\t<array>\n';
+    const links = '\t\t<string>applinks:example.hubnx.com</string>\n';
+    const credentials = '\t\t<string>webcredentials:example.hubnx.com</string>\n';
+    expect(usual).toContain(domains + links + (signsIn ? credentials : '') + '\t</array>\n');
+    const none = made({...settings, links: []}, `no-links-${signsIn}`)(file);
+    expect(none).toBe(usual.replace(signsIn ? links : domains + links + '\t</array>\n', ''));
+  });
+
+  it('stops when the app has no page for a link', () => {
+    expect(() => made({...app, links: ['/feedback/']}, 'missing')).toThrow('/feedback/');
+  });
+
   it('carries the app’s settings, its web files and our own parts', () => {
     const read = made(app, 'whole');
     const project = read('App.xcodeproj/project.pbxproj');

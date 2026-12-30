@@ -158,6 +158,10 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
   [{"relation": ["delegate_permission/common.handle_all_urls"], "target": {"namespace": "android_app", "package_name": "com.hubnx.example", "sha256_cert_fingerprints": ["AB:CD:…", "12:34:…"]}}]
   ```
 
+  An app names the pages whose links it opens in `links`: `'/flyer/'` is that one page, `'/song/*'` everything below it. With
+  nothing said every link to the site opens the app, with an empty list none does. Android needs the list in the app itself:
+  before version 15 the site's own file can't leave a page out.
+
 - A link to anywhere else opens in the phone's browser.
 - **An old web view gets a plain page that says what to update.** Android shows your pages with Chrome or Android System WebView,
   which Google Play updates apart from the phone. `oldest.webView` is the oldest that shows them right, and 114, the first with

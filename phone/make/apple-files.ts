@@ -99,16 +99,23 @@ export function withParts(settings: string, parts: readonly string[]): string {
   return JSON.stringify({...read, packageClassList: [...read.packageClassList, ...parts.map(part => `${part}Plugin`)]}, null, 2);
 }
 
+function associatedDomains(app: PhoneApp): string {
+  const services = [];
+  if (app.links?.length !== 0) services.push('applinks');
+  if (app.signsIn) services.push('webcredentials');
+  if (!services.length) return '';
+  return `	<key>com.apple.developer.associated-domains</key>
+	<array>
+${services.map(service => `\t\t<string>${service}:${siteHost(app)}</string>\n`).join('')}	</array>
+`;
+}
+
 /** What Apple must allow an app by its name: to open its site's links, to hear when the site's sign-in is over, and to be sent notices. */
 export const appleEntitlements = (app: PhoneApp): string => `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>com.apple.developer.associated-domains</key>
-	<array>
-		<string>applinks:${siteHost(app)}</string>
-${app.signsIn ? `\t\t<string>webcredentials:${siteHost(app)}</string>\n` : ''}	</array>
-${app.notices ? '\t<key>aps-environment</key>\n\t<string>production</string>\n' : ''}</dict>
+${associatedDomains(app)}${app.notices ? '\t<key>aps-environment</key>\n\t<string>production</string>\n' : ''}</dict>
 </plist>
 `;
 

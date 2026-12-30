@@ -19,13 +19,16 @@ export function androidConfig(app: PhoneApp): object {
 const Launcher = `                <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 `;
-const links = (host: string) => `
+const linkPath = (path: string) => path.endsWith('/*')
+  ? `                <data android:pathPrefix="${path.slice(0, -1)}" />\n`
+  : `                <data android:path="${path}" />\n`;
+const links = (app: PhoneApp) => app.links?.length === 0 ? '' : `
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="${host}" />
-            </intent-filter>
+                <data android:scheme="https" android:host="${siteHost(app)}" />
+${app.links?.map(linkPath).join('') ?? ''}            </intent-filter>
 `;
 /** *Open with*, for which the other app gives an address of its own, and *Share*. */
 const files = (kinds: readonly string[]) => ['VIEW', 'SEND'].map(does => `
@@ -45,7 +48,7 @@ export function androidManifest(template: string, app: PhoneApp): string {
   const file = 'AndroidManifest.xml';
   let manifest = change(file, template, 'android:name=".MainActivity"', 'android:name=".PageActivity"');
   manifest = change(file, manifest, '        android:roundIcon="@mipmap/ic_launcher_round"\n', '');
-  manifest = change(file, manifest, Launcher, `${Launcher}${links(siteHost(app))}${app.opens?.length ? files(app.opens.map(kind => FileKinds[kind].android)) : ''}`);
+  manifest = change(file, manifest, Launcher, `${Launcher}${links(app)}${app.opens?.length ? files(app.opens.map(kind => FileKinds[kind].android)) : ''}`);
   return change(file, manifest, Internet, `${Internet}${app.reasons.location ? Location : ''}`);
 }
 

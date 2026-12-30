@@ -77,13 +77,21 @@ export function dressPages(web: string, phone: Phone, app: PhoneApp): void {
   cpSync(shellFile('bars.js'), join(web, BarsFile));
   const notice = phone === 'android' && app.models ? modelsNotice() : null;
   let isNoticeShown = false;
+  const pages = new Set<string>();
   for (const name of readdirSync(web, {recursive: true, encoding: 'utf8'})) {
     if (!name.endsWith('.html')) continue;
+    pages.add(name);
     const page = readFileSync(join(web, name), 'utf8');
     const ready = dressed(name, page, phone, app);
     if (notice && ready.includes(notice)) isNoticeShown = true;
     if (ready !== page) writeFileSync(join(web, name), ready);
     else if (name === 'index.html') throw new Error('index.html: the first page needs an <html> tag');
+  }
+  // A missing page opens the first page instead. Only a wildcard leaves routing to that page.
+  for (const link of app.links ?? []) {
+    if (link.endsWith('/*')) continue;
+    const file = join(link.slice(1), 'index.html');
+    if (!pages.has(file)) throw new Error(`links: "${link}" needs ${file} in the web files`);
   }
   if (notice && !isNoticeShown) throw new Error('models: ONNX Runtime goes into this app, and no page shows its notices: the licenses page (licenses.ts) has to list @hubnx/phone');
   if (phone !== 'android') return;

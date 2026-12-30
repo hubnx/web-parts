@@ -52,6 +52,11 @@ export type PhoneApp = {
   notices?: boolean;
   /** The kinds of file people open with it from other apps: `onOpened` in phone.ts hears each. */
   opens?: readonly (keyof typeof FileKinds)[];
+  /**
+   * The pages of its site whose links open the app, by their paths: `/flyer/` is that page alone, `/song/*` everything below it.
+   * All of them when nothing is said, none with an empty list. An iPhone goes by the site's own file, so there only an empty list counts.
+   */
+  links?: readonly string[];
   /** Whether its Android app runs its AI models with the phone itself (`models` in phone.ts): ONNX files among its pages. An iPhone's page runs its own. */
   models?: boolean;
 };
@@ -95,5 +100,13 @@ export function problemsIn(app: PhoneApp): string[] {
     need(/^\p{L}[^]{19,}\.$/u.test(reason), `reasons.${what}: a whole sentence a person can decide on, not "${reason}"`);
   }
   for (const kind of app.opens ?? []) need(Object.hasOwn(FileKinds, kind), `opens: ${Object.keys(FileKinds).join(', ')}, not "${kind}"`);
+  const seen = new Set<string>();
+  for (const link of app.links ?? []) {
+    const entry = String(link);
+    need(typeof link === 'string' && /^\/[\w./~-]*$/.test(link.replace(/\/\*$/, '/')) && !link.includes('//') && !link.includes('..'),
+      `links: a path such as "/flyer/" or "/song/*", not "${entry}"`);
+    need(!seen.has(link), `links: "${entry}" is listed twice`);
+    seen.add(link);
+  }
   return problems;
 }

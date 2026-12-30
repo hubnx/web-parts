@@ -61,6 +61,21 @@ describe('an app’s settings', () => {
     expect(problems[0]).toMatch(new RegExp(`^${name}: `));
   });
 
+  it('accepts pages and whole branches of the site, each named once', () => {
+    const links = ['/', '/flyer', '/flyer/', '/Song-1_2.3~/*', '/*'];
+    expect(problemsIn({...right, links})).toEqual([]);
+    expect(problemsIn({...right, links: []})).toEqual([]);
+    expect(problemsIn({...right, links: [...links, '/flyer/']})).toEqual([expect.stringMatching(/^links: .*\/flyer\//)]);
+  });
+
+  it.for(['flyer/', '/a b', '/a?b', '/a&b', '/a//b', '/a..b', '/song*', '/a/*/b', '/a/**', 42, null, ['/about/'], Symbol('page')])(
+    'refuses the link %j by name', entry => {
+      const problems = problemsIn({...right, links: [entry as string]});
+      expect(problems).toEqual([expect.stringMatching(/^links: /)]);
+      expect(problems[0]).toContain(`"${String(entry)}"`);
+    },
+  );
+
   it('are refused for every fault at once', () => {
     expect(problemsIn({...right, slug: '', version: 'one'})).toHaveLength(2);
   });
