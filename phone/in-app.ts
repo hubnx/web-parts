@@ -65,6 +65,9 @@ async function askLocal(url: string, name: string, options?: RequestInit): Promi
   return answer;
 }
 
+/** The most a blob in Android's memory can weigh: a hundredth of the phone's, on one with 16 GB. */
+const MostInMemory = 160 * 2 ** 20;
+
 /** A blob of a file on the phone. */
 async function readBlob(url: string, name: string): Promise<Blob> {
   const answer = await askLocal(url, name);
@@ -72,9 +75,21 @@ async function readBlob(url: string, name: string): Promise<Blob> {
     return await answer.blob();
   } catch {
     // Android's web view writes a fetched blob over 2.5 MB to the disk, and fails when the phone is nearly full. A blob made of bytes it
-    // keeps in memory instead, up to a hundredth of the phone's.
-    const file = new Blob([await (await askLocal(url, name)).arrayBuffer()]);
-    // Over that it has a size and no bytes, which only a read finds out.
+    // keeps in memory instead. A long film would fill the app's own memory for nothing, so it is given up on the way.
+    const again = await askLocal(url, name);
+    const reader = again.body!.getReader();
+    const pieces: Uint8Array<ArrayBuffer>[] = [];
+    let size = 0;
+    for (let piece = await reader.read(); !piece.done; piece = await reader.read()) {
+      pieces.push(piece.value);
+      size += piece.value.length;
+      if (Math.max(size, Number(again.headers.get('content-length'))) > MostInMemory) {
+        await reader.cancel();
+        throw new Error(`the phone could not read ${name}`);
+      }
+    }
+    const file = new Blob(pieces);
+    // On a phone with less memory it may have a size and no bytes, which only a read finds out.
     await file.slice(0, 1).arrayBuffer();
     return file;
   }

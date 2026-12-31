@@ -37,7 +37,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 /** What Android's web view answers for a file over 2.5 MB when the phone is nearly full: its bytes, but no blob of them. */
-const withoutRoom = (bytes: Uint8Array<ArrayBuffer>) => Object.assign(new Response(bytes), {
+const withoutRoom = (bytes: Uint8Array<ArrayBuffer> | ReadableStream, headers: Record<string, string> = {}) => Object.assign(new Response(bytes, {headers}), {
   blob: async () => {
     throw new TypeError('Failed to fetch');
   },
@@ -187,6 +187,30 @@ describe('a file opened from another app', () => {
     onTestFinished(() => bytesOf.mockRestore());
     open(opened);
     await expect(files[1]).rejects.toThrow('NotReadableError');
+  });
+
+  it.each([
+    ['at once when the phone says how long it is', {'content-length': String(400 * 2 ** 20)}, 1],
+    ['on the way when it doesn’t', undefined, 161],
+  ])('gives up a film that would fill the memory of a nearly full phone, %s', async (_, headers, most) => {
+    const megabyte = new Uint8Array(2 ** 20);
+    let read = 0, closed = false;
+    // Without an end, and read only as far as somebody asks.
+    const film = () => new ReadableStream({
+      pull(pieces) {
+        read++;
+        pieces.enqueue(megabyte);
+      },
+      cancel() {
+        closed = true;
+      },
+    }, {highWaterMark: 0});
+    vi.stubGlobal('fetch', async () => withoutRoom(film(), headers));
+    const {files, open} = await heardBy('android');
+    open(opened);
+    await expect(files[0]).rejects.toThrow('could not read a form.pdf');
+    expect([read, closed]).toEqual([most, true]);
+    expect(copiesGone()).toEqual([{url: opened.url}]);
   });
 
   it('is still heard on a page somebody swiped back to', async () => {
