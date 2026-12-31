@@ -257,6 +257,49 @@ describe('notices', () => {
   });
 });
 
+// Position listens as soon as the page opens, before any of the page's own calls.
+const pageCalls = () => asked.filter(([name]) => !name.startsWith('Position.'));
+
+describe('the person’s age group', () => {
+  it('is unknown in a browser', async () => {
+    expect(await (await onPage(undefined)).ageGroup()).toBeNull();
+    expect(asked).toEqual([]);
+  });
+
+  it.each(['ios', 'android'])('only reads the phone’s answer, including a no (%s)', async mark => {
+    const {ageGroup} = await onPage(mark);
+    for (const group of ['under-13', '13-15', '16-17', '18+']) {
+      answer = {group};
+      expect(await ageGroup()).toBe(group);
+    }
+    answer = undefined;
+    expect(await ageGroup()).toBeNull();
+    expect(pageCalls()).toEqual(Array(5).fill(['Age.group', undefined]));
+    answer = () => { throw new Error('no service'); };
+    expect(await ageGroup()).toBeNull();
+  });
+
+  it('waits up to five seconds, and can read an answer that came later', async () => {
+    const {ageGroup} = await onPage('android');
+    await vi.dynamicImportSettled();
+    vi.useFakeTimers();
+    onTestFinished(() => { vi.useRealTimers(); });
+    let reply!: (result: object) => void;
+    answer = new Promise(done => { reply = done; });
+    const received = vi.fn();
+    void ageGroup().then(received);
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(pageCalls()).toEqual([['Age.group', undefined]]);
+    expect(received).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(received).toHaveBeenCalledExactlyOnceWith(null);
+    reply({group: '16-17'});
+    expect(await ageGroup()).toBe('16-17');
+    expect(received).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 describe('signing in', () => {
   const ways = ['/api/sign-in?back=/me/', '/api/signed-in'] as const;
   /** A page at that address, which writes down where it goes. */
@@ -267,11 +310,27 @@ describe('signing in', () => {
     return place;
   };
 
-  it('goes out and back by the phone’s own browser, then opens the page the site names', async () => {
+  it('waits for the iPhone’s answer and opens nothing for a child under 13', async () => {
     const place = pageAt('capacitor://localhost/');
     const {signIn} = await onPage('ios');
-    answer = {page: 'https://example.hubnx.com/me/?new#today'};
+    let reply!: (result: object) => void;
+    const pending = new Promise(done => { reply = done; });
+    answer = name => name === 'Age.group' ? pending : {page: 'https://example.hubnx.com/me/'};
+    const result = signIn(...ways);
+    await vi.dynamicImportSettled();
+    expect(pageCalls()).toEqual([['Age.group', undefined]]);
+    reply({group: 'under-13'});
+    await expect(result).rejects.toMatchObject({code: 'UNDER_13'});
+    expect(pageCalls()).toHaveLength(1);
+    expect(place.assign).not.toHaveBeenCalled();
+  });
+
+  it('goes out and back by the phone’s own browser when the age group is unknown, then opens the page the site names', async () => {
+    const place = pageAt('capacitor://localhost/');
+    const {signIn} = await onPage('ios');
+    answer = name => name === 'SignIn.open' ? {page: 'https://example.hubnx.com/me/?new#today'} : undefined;
     expect(await signIn(...ways)).toBe(true);
+    expect(pageCalls().map(([name]) => name)).toEqual(['Age.group', 'SignIn.open']);
     expect(asked).toContainEqual(['SignIn.open', {start: 'capacitor://localhost/api/sign-in?back=/me/', end: 'capacitor://localhost/api/signed-in'}]);
     expect(place.assign).toHaveBeenCalledExactlyOnceWith('capacitor://localhost/me/?new#today');
     expect(place.reload).not.toHaveBeenCalled();

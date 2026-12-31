@@ -64,11 +64,10 @@ export function androidBuild(template: string, app: PhoneApp, build: number): st
   let gradle = change(file, template, `namespace = "${appId(app, 'android')}"`, 'namespace = "com.hubnx.phone"');
   gradle = change(file, gradle, 'versionCode 1\n', `versionCode ${build}\n`);
   gradle = change(file, gradle, 'versionName "1.0"', `versionName "${app.version}"`);
-  if (app.models) {
-    const anchor = "    implementation project(':capacitor-android')\n";
-    gradle = change(file, gradle, anchor, `${anchor}    implementation 'com.microsoft.onnxruntime:onnxruntime-android:${OnnxRuntimeVersion}'\n`);
-  }
-  return gradle;
+  const anchor = "    implementation project(':capacitor-android')\n";
+  const age = "    implementation 'com.google.android.play:age-signals:0.0.6'\n";
+  const models = app.models ? `    implementation 'com.microsoft.onnxruntime:onnxruntime-android:${OnnxRuntimeVersion}'\n` : '';
+  return change(file, gradle, anchor, anchor + age + models);
 }
 
 const xml = (inside: string) => `<?xml version="1.0" encoding="utf-8"?>\n${inside}\n`;

@@ -27,7 +27,8 @@ export function startProject({app, web, builds}: Making, phone: Phone, config: {
   const versionOf = (name: string) => (JSON.parse(readFileSync(join(packages, name, 'package.json'), 'utf8')) as {version: string}).version;
   const dependencies = Object.fromEntries(['@capacitor/core', `@capacitor/${phone}`].map(name => [name, versionOf(name)]));
   writeFileSync(join(work, 'package.json'), JSON.stringify({name: app.slug, private: true, dependencies}, null, 2));
-  writeFileSync(join(work, 'capacitor.config.json'), JSON.stringify({...config, plugins: {...config.plugins, ...LeftOut}}, null, 2));
+  // Even a debug build must keep the age group out of Capacitor's log of plugin replies.
+  writeFileSync(join(work, 'capacitor.config.json'), JSON.stringify({...config, loggingBehavior: 'none', plugins: {...config.plugins, ...LeftOut}}, null, 2));
   answerOf(process.execPath, [join(packages, '@capacitor', 'cli', 'bin', 'capacitor'), 'add', phone, ...more], work);
   return work;
 }

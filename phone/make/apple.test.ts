@@ -47,6 +47,22 @@ beforeAll(() => {
 });
 
 describe('the iPhone project', () => {
+  it.each([true, false])('includes Declared Age Range with or without the other entitlements (enabled %s)', enabled => {
+    const read = made(enabled ? app : {...app, signsIn: false, notices: false, links: [], reasons: {}}, `age-${enabled}`);
+    expect(read('App/App.entitlements')).toMatch(/<key>com\.apple\.developer\.declared-age-range<\/key>\s*<true\/>/);
+    expect(read('App.xcodeproj/project.pbxproj').split('\n').filter(line => line.includes('Age.swift'))).toHaveLength(4);
+    expect(read('App/SceneDelegate.swift')).toContain('name: "phoneCheck"');
+    expect(read('App/SceneDelegate.swift')).toMatch(/override func viewDidAppear\([^}]*AgePlugin\.start\(in: self\)/);
+    expect(JSON.parse(read('App/capacitor.config.json'))).toMatchObject({loggingBehavior: 'none', packageClassList: expect.arrayContaining(['AgePlugin'])});
+    const age = read('App/Age.swift');
+    expect(age).toContain('class AgePlugin');
+    expect(age).toContain('isExcludedFromBackup = true');
+    expect(age).toContain('#available(iOS 26.2, *)');
+    expect(age).toContain('isEligibleForAgeFeatures');
+    expect(age).toContain('requestAgeRange(ageGates: 13, 16, 18, in:');
+    expect(age).toContain('@objc func group(_ call: CAPPluginCall)');
+  });
+
   it.each([true, false])('leaves the choice of pages to the site unless links is empty (signsIn %s)', signsIn => {
     const settings = {...app, signsIn};
     const file = 'App/App.entitlements';
@@ -103,7 +119,7 @@ describe('the iPhone project', () => {
     expect(read('App/Opening.swift')).toMatch(/let size = .*\.fileSizeKey.*\n.*notifyListeners\("file".*"size": size/);
     expect(keeping).toContain('"drop"');
     expect(keeping).toContain('@objc func drop(_ call: CAPPluginCall)');
-    expect(JSON.parse(read('App/capacitor.config.json'))).toMatchObject({appId: 'com.hubnx.example', appendUserAgent: 'com.hubnx.example/2.3.4', packageClassList: ['RequestPlugin', 'SharingPlugin', 'KeepingPlugin', 'PositionPlugin', 'SignInPlugin', 'NoticesPlugin', 'OpeningPlugin'], plugins: {CapacitorCookies: {disabled: true}, CapacitorHttp: {disabled: true}}});
+    expect(JSON.parse(read('App/capacitor.config.json'))).toMatchObject({appId: 'com.hubnx.example', appendUserAgent: 'com.hubnx.example/2.3.4', packageClassList: ['RequestPlugin', 'SharingPlugin', 'KeepingPlugin', 'AgePlugin', 'PositionPlugin', 'SignInPlugin', 'NoticesPlugin', 'OpeningPlugin'], plugins: {CapacitorCookies: {disabled: true}, CapacitorHttp: {disabled: true}}});
     expect(read('App/Notices.swift')).toContain('extension AppDelegate');
     expect(read('App/AppDelegate.swift')).toContain('class AppDelegate');
     expect(read('App/App.entitlements')).toMatch(/<key>aps-environment<\/key>\s*<string>production<\/string>\s*<\/dict>/);
@@ -115,7 +131,7 @@ describe('the iPhone project', () => {
     expect(read('App/public/phone-edges.css')).toMatch(/--edge-top.*img \{ -webkit-touch-callout: none; \}/s);
     expect(read('App.xcodeproj/project.pbxproj')).not.toMatch(/Position|SignIn|Notices|Opening/);
     expect(read('App/App.entitlements')).not.toMatch(/aps|webcredentials/);
-    expect(JSON.parse(read('App/capacitor.config.json'))).toMatchObject({packageClassList: ['RequestPlugin', 'SharingPlugin', 'KeepingPlugin']});
+    expect(JSON.parse(read('App/capacitor.config.json'))).toMatchObject({packageClassList: ['RequestPlugin', 'SharingPlugin', 'KeepingPlugin', 'AgePlugin']});
   });
 
   it('uses the app’s own Apple name when set, while keeping its site', () => {

@@ -110,11 +110,13 @@ ${services.map(service => `\t\t<string>${service}:${siteHost(app)}</string>\n`).
 `;
 }
 
-/** What Apple must allow an app by its name: to open its site's links, to hear when the site's sign-in is over, and to be sent notices. */
+/** The capabilities the app needs on its App ID. */
 export const appleEntitlements = (app: PhoneApp): string => `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>com.apple.developer.declared-age-range</key>
+	<true/>
 ${associatedDomains(app)}${app.notices ? '\t<key>aps-environment</key>\n\t<string>production</string>\n' : ''}</dict>
 </plist>
 `;

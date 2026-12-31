@@ -1,6 +1,6 @@
 // What an app's pages ask of the phone they run on. In a browser each of these does what the web does; inside the app,
-// what the phone does, through in-app.ts, which a browser never loads. Two things need nothing from a page: a link to
-// the site opens the app at that page, and `navigator.geolocation` asks the person in the app's own words.
+// what the phone does, through in-app.ts, which a browser never loads. The shell itself handles links to the site,
+// geolocation in the app's own words and the phone's age question where a law requires it.
 
 // Outside a page (a unit test, a build) there is no phone either.
 const mark = globalThis.document?.documentElement.dataset.phone;
@@ -72,13 +72,28 @@ export const notices = phone !== 'ios' ? null : {
   off: async (): Promise<void> => (await inApp)!.noticesOff(),
 };
 
+export type AgeGroup = 'under-13' | '13-15' | '16-17' | '18+';
+
+/** Only for what the law requires. The phone asks at startup. A slow answer can still be read later. */
+export function ageGroup(): Promise<AgeGroup | null> {
+  if (!inApp) return Promise.resolve(null);
+  const answer = inApp.then(app => app.ageGroup()).catch(() => null);
+  return new Promise(done => {
+    const timer = setTimeout(() => done(null), 5_000);
+    answer.then(group => { clearTimeout(timer); done(group); });
+  });
+}
+
 /**
  * Signs the person in as the site does: `start` is the site's address that sends a browser to sign in (`/api/sign-in?back=/me/`),
  * `end` the one it comes back to (`/api/signed-in`), and then the page the site names opens. False when they closed it. In a
  * browser the page itself goes; over an iPhone app the phone's own browser does, for an app whose settings say `signsIn`.
  */
 export async function signIn(start: string, end: string): Promise<boolean> {
-  if (phone === 'ios') return (await inApp)!.signIn(start, end);
+  if (phone === 'ios') {
+    if (await ageGroup() === 'under-13') throw Object.defineProperty(new Error('Sign-in is unavailable'), 'code', {value: 'UNDER_13'});
+    return (await inApp)!.signIn(start, end);
+  }
   if (phone) throw new Error('signIn: an Android app made here has none yet');
   location.assign(start);
   return true;

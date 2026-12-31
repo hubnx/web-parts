@@ -1,7 +1,7 @@
 // The app's half of phone.ts. A browser never loads this file.
 
 import {Capacitor, registerPlugin} from '@capacitor/core';
-import type {KeptFile, ModelFiles, ModelNumbers, NoticesState, OpenModel, Shared} from './phone.ts';
+import type {AgeGroup, KeptFile, ModelFiles, ModelNumbers, NoticesState, OpenModel, Shared} from './phone.ts';
 import {nowAndOnReturn, positionBy, type PhonePosition} from './position.ts';
 
 // Only an app that gives its reason has the iPhone's part. On Android the page's own already asks as the app.
@@ -105,6 +105,10 @@ export const noticesState = async (): Promise<NoticesState> => (await Notices.st
 export const noticesAddress = async (): Promise<string | null> => (await Notices.ask())?.address ?? null;
 export const clearNotices = async (): Promise<void> => void (await Notices.clear());
 export const noticesOff = async (): Promise<void> => void (await Notices.off());
+
+/** Only a group crosses the bridge. A refusal and no answer look alike to the page. */
+const Age = registerPlugin<{group(): Promise<{group: AgeGroup} | undefined>}>('Age');
+export const ageGroup = async (): Promise<AgeGroup | null> => (await Age.group())?.group ?? null;
 
 /** The iPhone's side, apple/SignIn.swift. It answers nothing when the person closed the browser. */
 const SignIn = registerPlugin<{open(way: {start: string; end: string}): Promise<{page: string} | undefined>}>('SignIn');

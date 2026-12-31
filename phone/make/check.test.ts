@@ -111,7 +111,10 @@ function madeUpPage(answers: Record<string, number | Error | Promise<number>> = 
       if (answer instanceof Error) throw answer;
       return {status: answer};
     },
-    webkit: {messageHandlers: {press: {postMessage: () => window.phonePress()}}},
+    webkit: {messageHandlers: {
+      press: {postMessage: () => window.phonePress()},
+      phoneCheck: {postMessage: (line: string) => lines.push(said(line)!)},
+    }},
   };
   class Element {}
   class XMLHttpRequest extends OldRequest {}
@@ -119,7 +122,6 @@ function madeUpPage(answers: Record<string, number | Error | Promise<number>> = 
   let turn = () => {};
   runInNewContext(readFileSync(new URL('./in-page.js', import.meta.url), 'utf8'), {
     window, navigator, Element, Request: class {}, XMLHttpRequest, innerWidth: 320, innerHeight: 568,
-    console: {log: (line: string) => lines.push(said(line)!)},
     addEventListener: (name: string, handler: (event: object) => unknown) => (hear[name] = handler),
     performance: {now: () => (clock += 1000)},
     PerformanceObserver: class { observe() {} },

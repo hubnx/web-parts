@@ -60,7 +60,7 @@ export function makeAndroidProject(making: Making): string {
     // ModelsPlugin imports ONNX Runtime, which isn't in build.gradle unless the app asks for `models`.
     filter: from => Boolean(app.models) || basename(from) !== 'ModelsPlugin.java',
   });
-  const parts = ['Sharing', 'Keeping', ...(app.opens?.length ? ['Opening'] : []), ...(app.models ? ['Models'] : [])];
+  const parts = ['Sharing', 'Keeping', 'Age', ...(app.opens?.length ? ['Opening'] : []), ...(app.models ? ['Models'] : [])];
   writeFileSync(join(main, 'assets', 'capacitor.plugins.json'), JSON.stringify(parts.map(part => ({pkg: '@hubnx/phone', classpath: `com.hubnx.phone.${part}Plugin`}))));
 
   const pages = join(main, 'assets', 'public');

@@ -3,7 +3,7 @@
 (() => {
   // What stands behind a "?" or "#" may be a key, so it is never said: not of a request, nor in a failed script's words.
   const plain = address => String(address).split(/[?#]/)[0];
-  const say = (kind, words = '') => console.log(`PHONE-CHECK ${JSON.stringify({kind, words: String(words).replace(/[?#]\S+/g, '').slice(0, 300)})}`);
+  const say = (kind, words = '') => window.webkit.messageHandlers.phoneCheck.postMessage(`PHONE-CHECK ${JSON.stringify({kind, words: String(words).replace(/[?#]\S+/g, '').slice(0, 300)})}`);
 
   let touched = false;
   addEventListener('pointerdown', () => (touched = true), true);

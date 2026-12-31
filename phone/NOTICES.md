@@ -1,7 +1,7 @@
 # Others' work in the apps' native parts
 
 An app made with this package carries [Capacitor](https://github.com/ionic-team/capacitor) (MIT, its notice is in its own
-packages) and, through it, this work, all of it under the Apache License 2.0, whose text is below:
+packages). The Apache License 2.0 below covers the work brought in by Capacitor.
 
 | Work | Whose | In |
 |---|---|---|
@@ -10,6 +10,7 @@ packages) and, through it, this work, all of it under the Apache License 2.0, wh
 | Kotlin's standard library and coroutines, and JetBrains' annotations | JetBrains s.r.o. and their contributors | Android apps |
 | ListenableFuture, of Guava | The Guava Authors | Android apps |
 | JSpecify's annotations | The JSpecify Authors | Android apps |
+| Google Play Age Signals (com.google.android.play:age-signals), under Google's terms | Google LLC | Android apps |
 
 Apache Cordova's own notice: This product includes software developed at The Apache Software Foundation
 (http://www.apache.org/).

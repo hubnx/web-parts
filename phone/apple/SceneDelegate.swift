@@ -24,6 +24,11 @@ struct FolderPages: Router {
 final class PageViewController: CAPBridgeViewController {
     override func router() -> Router { FolderPages() }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        AgePlugin.start(in: self)
+    }
+
     override func capacitorDidLoad() {
         // The page's own background until it has drawn itself, so a dark page never opens with a white flash.
         let background = UIColor(named: "Background")
@@ -34,7 +39,8 @@ final class PageViewController: CAPBridgeViewController {
         // An iPhone has no back button: a swipe from the edge goes back a page, as it does everywhere else.
         webView?.allowsBackForwardNavigationGestures = true
         #if targetEnvironment(simulator)
-        webView?.configuration.userContentController.add(Press(), name: "press")
+        webView?.configuration.userContentController.add(PhoneCheck(), name: "press")
+        webView?.configuration.userContentController.add(PhoneCheck(), name: "phoneCheck")
         #endif
     }
 
@@ -64,10 +70,12 @@ final class PageViewController: CAPBridgeViewController {
 }
 
 #if targetEnvironment(simulator)
-/// Takes a step of the check (make/in-page.js) for a person's own press, which a share sheet and the clipboard answer to alone.
-private final class Press: NSObject, WKScriptMessageHandler {
+/// The simulator needs the check's messages even with Capacitor's logging off.
+private final class PhoneCheck: NSObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        message.webView?.evaluateJavaScript("phonePress()")
+        guard message.frameInfo.isMainFrame else { return }
+        if message.name == "press" { message.webView?.evaluateJavaScript("phonePress()") }
+        else if let line = message.body as? String, line.hasPrefix("PHONE-CHECK ") { print(line) }
     }
 }
 #endif
