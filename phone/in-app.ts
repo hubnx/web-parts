@@ -23,10 +23,12 @@ const PieceSize = 3 * 2 ** 18;
 /** A file's name as a phone can use it: the last part of a whole path, and never the name of a folder. */
 const nameOf = ({name}: File) => name.split(/[/\\]/).pop()!.replace(/^\.{1,2}$/, '') || 'file';
 
-/** Hands the phone a blob a piece of text at a time, since its bridge carries nothing else. */
-async function sendPieces(file: Blob, add: (bytes: string) => Promise<void>): Promise<void> {
-  for (let at = 0; at === 0 || at < file.size; at += PieceSize) {
-    await add(toBase64(new Uint8Array(await file.slice(at, at + PieceSize).arrayBuffer())));
+/** Hands the phone a file or its bytes a piece of text at a time, since its bridge carries nothing else. */
+async function sendPieces(file: Blob | Uint8Array, add: (bytes: string) => Promise<void>): Promise<void> {
+  const isBytes = file instanceof Uint8Array, size = isBytes ? file.length : file.size;
+  for (let at = 0; at === 0 || at < size; at += PieceSize) {
+    const to = at + PieceSize;
+    await add(toBase64(isBytes ? file.subarray(at, to) : new Uint8Array(await file.slice(at, to).arrayBuffer())));
   }
 }
 
@@ -54,19 +56,34 @@ const Opening = registerPlugin<{
   done(file: {url: string}): Promise<void>;
 }>('Opening');
 
-/** Reads a file on the phone through Capacitor's local address, without turning its bytes into text. */
-async function readLocalFile(url: string, name: string, options?: RequestInit): Promise<Blob> {
+/** Asks for a file on the phone through Capacitor's local address, without turning its bytes into text. */
+async function askLocal(url: string, name: string, options?: RequestInit): Promise<Response> {
   const src = Capacitor.convertFileSrc(url);
   const answer = await (options ? fetch(src, options) : fetch(src));
   // Not `ok`: Capacitor answers for films and sounds on an iPhone without a status, which reads as 0.
   if (answer.status >= 400) throw new Error(`the phone could not read ${name}`);
-  return answer.blob();
+  return answer;
+}
+
+/** A blob of a file on the phone. */
+async function readBlob(url: string, name: string): Promise<Blob> {
+  const answer = await askLocal(url, name);
+  try {
+    return await answer.blob();
+  } catch {
+    // Android's web view writes a fetched blob over 2.5 MB to the disk, and fails when the phone is nearly full. A blob made of bytes it
+    // keeps in memory instead, up to a hundredth of the phone's.
+    const file = new Blob([await (await askLocal(url, name)).arrayBuffer()]);
+    // Over that it has a size and no bytes, which only a read finds out.
+    await file.slice(0, 1).arrayBuffer();
+    return file;
+  }
 }
 
 export async function onOpened(heard: (file: Promise<File>) => void): Promise<void> {
   const read = async ({url, name, type}: {url: string; name: string; type: string}) => {
     try {
-      return new File([await readLocalFile(url, name)], name, {type});
+      return new File([await readBlob(url, name)], name, {type});
     } finally {
       await Opening.done({url});
     }
@@ -190,16 +207,16 @@ function checkKeptName(name: string): string {
 
 export const keptList = async (): Promise<KeptFile[]> => (await Keeping.list()).files;
 
-export async function keptRead(name: string): Promise<Blob | null> {
+export async function keptRead(name: string): Promise<Uint8Array<ArrayBuffer> | null> {
   const opened = await Keeping.open({name: checkKeptName(name)});
   if (!opened?.url) return null;
   // A file may be replaced under the same name, so never read a cached copy of the old one.
-  const file = await readLocalFile(opened.url, name, {cache: 'no-store'});
-  if (file.size !== opened.size) throw new Error(`the phone could not read ${name} whole`);
-  return file;
+  const bytes = new Uint8Array(await (await askLocal(opened.url, name, {cache: 'no-store'})).arrayBuffer());
+  if (bytes.length !== opened.size) throw new Error(`the phone could not read ${name} whole`);
+  return bytes;
 }
 
-export async function keptWrite(name: string, file: Blob): Promise<void> {
+export async function keptWrite(name: string, file: Blob | Uint8Array): Promise<void> {
   checkKeptName(name);
   const {id} = await Keeping.begin();
   try {

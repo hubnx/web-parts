@@ -117,9 +117,10 @@ export type KeptFile = {name: string; size: number; changed: number};
 /** Files of the app's own: they stay until the app removes them, or is removed itself. Null in a browser. */
 export const kept = !phone ? null : {
   list: async (): Promise<KeptFile[]> => (await inApp)!.keptList(),
-  /** Null when there is none of that name. */
-  read: async (name: string): Promise<Blob | null> => (await inApp)!.keptRead(name),
-  /** The whole file or nothing: what stood under this name stays until the new one is safely stored. */
-  write: async (name: string, file: Blob): Promise<void> => (await inApp)!.keptWrite(name, file),
+  /** Its bytes, or null when there is none of that name. No `Blob`: a nearly full Android phone has no room for one. */
+  read: async (name: string): Promise<Uint8Array<ArrayBuffer> | null> => (await inApp)!.keptRead(name),
+  /** The whole file or nothing: what stood under this name stays until the new one is safely stored. Bytes are read as
+   *  they go, so leave them alone until then. */
+  write: async (name: string, file: Blob | Uint8Array): Promise<void> => (await inApp)!.keptWrite(name, file),
   remove: async (name: string): Promise<void> => (await inApp)!.keptRemove(name),
 };

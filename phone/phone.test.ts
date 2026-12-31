@@ -1,6 +1,6 @@
 // The module an app's pages import, in a browser and in the app.
 
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, onTestFinished, vi} from 'vitest';
 
 const asked = vi.hoisted(() => [] as [string, unknown][]);
 /** What the phone answers; nothing at all, when its side says only that it is done. */
@@ -35,6 +35,13 @@ beforeEach(() => {
   answer = {};
 });
 afterEach(() => vi.unstubAllGlobals());
+
+/** What Android's web view answers for a file over 2.5 MB when the phone is nearly full: its bytes, but no blob of them. */
+const withoutRoom = (bytes: Uint8Array<ArrayBuffer>) => Object.assign(new Response(bytes), {
+  blob: async () => {
+    throw new TypeError('Failed to fetch');
+  },
+});
 
 /** What the page asked of the phone's side of sharing, in order. */
 const ofSharing = () => asked.filter(([name]) => name.startsWith('Sharing.'));
@@ -157,11 +164,29 @@ describe('a file opened from another app', () => {
   });
 
   it('tells the page when the phone can’t read it, and leaves no copy then either', async () => {
-    vi.stubGlobal('fetch', async () => new Response('', {status: 404}));
+    const fetched = vi.fn(async () => new Response('', {status: 404}));
+    vi.stubGlobal('fetch', fetched);
     const {files, open} = await heardBy('android');
     open(opened);
     await expect(files[0]).rejects.toThrow('could not read a form.pdf');
+    expect(fetched).toHaveBeenCalledTimes(1);
     expect(copiesGone()).toEqual([{url: opened.url}]);
+  });
+
+  it('reaches the page on a nearly full phone too', async () => {
+    const form = new Uint8Array(3_000_000).fill(9);
+    vi.stubGlobal('fetch', async () => withoutRoom(form));
+    const {files, open} = await heardBy('android');
+    open(opened);
+    const file = await files[0]!;
+    expect([file.name, file.type, file.size]).toEqual(['a form.pdf', 'application/pdf', form.length]);
+    expect(copiesGone()).toEqual([{url: opened.url}]);
+
+    // Too big for that memory as well: it fails, instead of handing out a file whose bytes nobody can read.
+    const bytesOf = vi.spyOn(Blob.prototype, 'arrayBuffer').mockRejectedValue(new Error('NotReadableError'));
+    onTestFinished(() => bytesOf.mockRestore());
+    open(opened);
+    await expect(files[1]).rejects.toThrow('NotReadableError');
   });
 
   it('is still heard on a page somebody swiped back to', async () => {
@@ -419,6 +444,20 @@ describe('kept files on the phone', () => {
       ['Keeping.end', {id: 'k2', name: 'empty'}],
     ]);
 
+    // Bytes go in the same pieces, also when they are a part of longer ones.
+    asked.splice(0);
+    await kept!.write('design-1.bin', new Uint8Array(786_435).fill(7, 1, 786_434).subarray(1, -1));
+    await kept!.write('empty', new Uint8Array());
+    expect(ofKeeping()).toEqual([
+      ['Keeping.begin', undefined],
+      ['Keeping.add', {id: 'k3', bytes: 'BwcH'.repeat(262_144)}],
+      ['Keeping.add', {id: 'k3', bytes: 'Bw=='}],
+      ['Keeping.end', {id: 'k3', name: 'design-1.bin'}],
+      ['Keeping.begin', undefined],
+      ['Keeping.add', {id: 'k4', bytes: ''}],
+      ['Keeping.end', {id: 'k4', name: 'empty'}],
+    ]);
+
     expect(await kept!.list()).toEqual([{name: 'design-1.bin', size: 786_433, changed: 1_700_000_000_000}]);
 
     // An iPhone app's films and sounds come without a status.
@@ -427,17 +466,30 @@ describe('kept files on the phone', () => {
       return mark === 'ios' ? Object.defineProperties(new Response(bytes), {status: {value: 0}, ok: {value: false}}) : new Response(bytes);
     });
     vi.stubGlobal('fetch', fetched);
-    const read = await kept!.read('design-1.bin');
-    expect(read).not.toBeNull();
-    expect(new Uint8Array(await read!.arrayBuffer())).toEqual(body);
+    expect(await kept!.read('design-1.bin')).toEqual(body);
     expect(fetched).toHaveBeenCalledWith('capacitor://localhost/_capacitor_file_/data/kept/design-1.bin', {cache: 'no-store'});
-
-    const empty = await kept!.read('empty');
-    expect(empty?.size).toBe(0);
+    expect(await kept!.read('empty')).toEqual(new Uint8Array());
 
     asked.splice(0);
     await kept!.remove('design-1.bin');
     expect(ofKeeping()).toEqual([['Keeping.remove', {name: 'design-1.bin'}]]);
+  });
+
+  it('makes no blob of bytes, which a nearly full phone has no room for', async () => {
+    const {kept} = await onPage('android');
+    const body = new Uint8Array(3_000_000).fill(9);
+    const fetched = vi.fn(async () => withoutRoom(body));
+    vi.stubGlobal('fetch', fetched);
+    vi.stubGlobal('Blob', class {
+      constructor() {
+        throw new Error('NotReadableError');
+      }
+    });
+    answer = {id: 'k1', url: 'file:///data/kept/design-1.bin', size: body.length};
+    await kept!.write('design-1.bin', body);
+    expect(ofKeeping().at(-1)).toEqual(['Keeping.end', {id: 'k1', name: 'design-1.bin'}]);
+    expect(await kept!.read('design-1.bin')).toEqual(body);
+    expect(fetched).toHaveBeenCalledOnce();
   });
 
   it('returns null when a file is missing, and fails loudly when reading an open file fails or comes back the wrong size', async () => {
