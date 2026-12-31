@@ -16,7 +16,9 @@ final class OpeningPlugin: CAPPlugin, CAPBridgedPlugin {
         NotificationCenter.default.addObserver(forName: .capacitorSceneOpenURL, object: nil, queue: .main) { [weak self] news in
             guard let file = news.userInfo?["url"] as? URL, file.isFileURL else { return }
             let type = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? ""
-            self?.notifyListeners("file", data: ["url": file.absoluteString, "name": file.lastPathComponent, "type": type], retainUntilConsumed: true)
+            // What the page read is held against it.
+            let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            self?.notifyListeners("file", data: ["url": file.absoluteString, "name": file.lastPathComponent, "type": type, "size": size], retainUntilConsumed: true)
         }
     }
 

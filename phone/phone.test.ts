@@ -37,7 +37,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 /** What Android's web view answers for a file over 2.5 MB when the phone is nearly full: its bytes, but no blob of them. */
-const withoutRoom = (bytes: Uint8Array<ArrayBuffer> | ReadableStream, headers: Record<string, string> = {}) => Object.assign(new Response(bytes, {headers}), {
+const withoutRoom = (bytes: Uint8Array<ArrayBuffer>) => Object.assign(new Response(bytes), {
   blob: async () => {
     throw new TypeError('Failed to fetch');
   },
@@ -141,14 +141,14 @@ describe('saving a file', () => {
 });
 
 describe('a file opened from another app', () => {
-  const heardBy = async (mark: string) => {
-    const {onOpened} = await onPage(mark);
+  const heardBy = async (mark: string, navigator?: object) => {
+    const {onOpened} = await onPage(mark, navigator);
     const files: Promise<File>[] = [];
     await onOpened(file => files.push(file));
     const [, listen] = asked.findLast(([name]) => name === 'Opening.addListener')!;
     return {files, open: listen as unknown as (file: object) => void};
   };
-  const opened = {url: 'file:///Inbox/a%20form.pdf', name: 'a form.pdf', type: 'application/pdf'};
+  const opened = {url: 'file:///Inbox/a%20form.pdf', name: 'a form.pdf', type: 'application/pdf', size: 8};
   const copiesGone = () => asked.filter(([name]) => name === 'Opening.done').map(([, options]) => options);
 
   it.each(['android', 'ios'])('reaches the page whole, and the phone’s copy of it goes (%s)', async mark => {
@@ -177,7 +177,7 @@ describe('a file opened from another app', () => {
     const form = new Uint8Array(3_000_000).fill(9);
     vi.stubGlobal('fetch', async () => withoutRoom(form));
     const {files, open} = await heardBy('android');
-    open(opened);
+    open({...opened, size: form.length});
     const file = await files[0]!;
     expect([file.name, file.type, file.size]).toEqual(['a form.pdf', 'application/pdf', form.length]);
     expect(copiesGone()).toEqual([{url: opened.url}]);
@@ -185,32 +185,34 @@ describe('a file opened from another app', () => {
     // Too big for that memory as well: it fails, instead of handing out a file whose bytes nobody can read.
     const bytesOf = vi.spyOn(Blob.prototype, 'arrayBuffer').mockRejectedValue(new Error('NotReadableError'));
     onTestFinished(() => bytesOf.mockRestore());
-    open(opened);
+    open({...opened, size: form.length});
     await expect(files[1]).rejects.toThrow('NotReadableError');
+    expect(copiesGone()).toHaveLength(2);
   });
 
-  it.each([
-    ['at once when the phone says how long it is', {'content-length': String(400 * 2 ** 20)}, 1],
-    ['on the way when it doesn’t', undefined, 161],
-  ])('gives up a film that would fill the memory of a nearly full phone, %s', async (_, headers, most) => {
-    const megabyte = new Uint8Array(2 ** 20);
-    let read = 0, closed = false;
-    // Without an end, and read only as far as somebody asks.
-    const film = () => new ReadableStream({
-      pull(pieces) {
-        read++;
-        pieces.enqueue(megabyte);
-      },
-      cancel() {
-        closed = true;
-      },
-    }, {highWaterMark: 0});
-    vi.stubGlobal('fetch', async () => withoutRoom(film(), headers));
-    const {files, open} = await heardBy('android');
-    open(opened);
+  it.each([[undefined, 81, 2], [undefined, 82, 1], [2, 41, 1], [8, 163, 2], [8, 164, 1]])('is not read into the memory of a nearly full phone that couldn’t hold it (%s GB, %i MB)', async (deviceMemory, megabytes, reads) => {
+    const fetched = vi.fn(async () => withoutRoom(new Uint8Array(8)));
+    vi.stubGlobal('fetch', fetched);
+    const {files, open} = await heardBy('android', {deviceMemory});
+    open({...opened, size: megabytes * 2 ** 20});
     await expect(files[0]).rejects.toThrow('could not read a form.pdf');
-    expect([read, closed]).toEqual([most, true]);
+    expect(fetched).toHaveBeenCalledTimes(reads);
     expect(copiesGone()).toEqual([{url: opened.url}]);
+  });
+
+  it('is whole or an error, and may be empty', async () => {
+    const {files, open} = await heardBy('ios');
+    // What Capacitor answers on an iPhone for a file it can't read, or one named like its own cordova.js.
+    vi.stubGlobal('fetch', async () => new Response(''));
+    open(opened);
+    await expect(files[0]).rejects.toThrow('could not read a form.pdf whole');
+    vi.stubGlobal('fetch', async () => new Response('the for'));
+    open(opened);
+    await expect(files[1]).rejects.toThrow('could not read a form.pdf whole');
+    vi.stubGlobal('fetch', async () => new Response(''));
+    open({...opened, size: 0});
+    expect((await files[2]!).size).toBe(0);
+    expect(copiesGone()).toHaveLength(3);
   });
 
   it('is still heard on a page somebody swiped back to', async () => {

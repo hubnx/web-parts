@@ -50,9 +50,10 @@ export async function share({files = [], ...words}: Shared): Promise<void> {
 
 export const save = async (file: File): Promise<boolean> => (await Sharing.save({id: await hand(file), type: typeOf(file)})).saved;
 
+type OpenedFile = {url: string; name: string; type: string; size: number};
 /** The phone's side, apple/Opening.swift and android/OpeningPlugin.java: a copy of the file, which goes once it is read. */
 const Opening = registerPlugin<{
-  addListener(event: 'file', heard: (file: {url: string; name: string; type: string}) => void): Promise<unknown>;
+  addListener(event: 'file', heard: (file: OpenedFile) => void): Promise<unknown>;
   done(file: {url: string}): Promise<void>;
 }>('Opening');
 
@@ -65,40 +66,32 @@ async function askLocal(url: string, name: string, options?: RequestInit): Promi
   return answer;
 }
 
-/** The most a blob in Android's memory can weigh: a hundredth of the phone's, on one with 16 GB. */
-const MostInMemory = 160 * 2 ** 20;
-
-/** A blob of a file on the phone. */
-async function readBlob(url: string, name: string): Promise<Blob> {
+/** The copy as a blob, whole or not at all. */
+async function readBlob({url, name, size}: OpenedFile): Promise<Blob> {
   const answer = await askLocal(url, name);
+  let file: Blob;
   try {
-    return await answer.blob();
-  } catch {
+    file = await answer.blob();
+  } catch (error) {
     // Android's web view writes a fetched blob over 2.5 MB to the disk, and fails when the phone is nearly full. A blob made of bytes it
-    // keeps in memory instead. A long film would fill the app's own memory for nothing, so it is given up on the way.
-    const again = await askLocal(url, name);
-    const reader = again.body!.getReader();
-    const pieces: Uint8Array<ArrayBuffer>[] = [];
-    let size = 0;
-    for (let piece = await reader.read(); !piece.done; piece = await reader.read()) {
-      pieces.push(piece.value);
-      size += piece.value.length;
-      if (Math.max(size, Number(again.headers.get('content-length'))) > MostInMemory) {
-        await reader.cancel();
-        throw new Error(`the phone could not read ${name}`);
-      }
-    }
-    const file = new Blob(pieces);
-    // On a phone with less memory it may have a size and no bytes, which only a read finds out.
+    // keeps in memory instead, up to a hundredth of the phone's. The browser tells that only roughly, so no more than twice as much is
+    // read: a long film would fill the app's own memory for nothing.
+    const {deviceMemory = 4} = navigator as Navigator & {deviceMemory?: number};
+    if (size > deviceMemory * 2 ** 30 / 50) throw new Error(`the phone could not read ${name}`, {cause: error});
+    file = new Blob([await (await askLocal(url, name)).arrayBuffer()]);
+    // Over that hundredth it has a size and no bytes, which only a read finds out.
     await file.slice(0, 1).arrayBuffer();
-    return file;
   }
+  // Capacitor answers empty for a file it can't read, or one named like its own cordova.js.
+  if (file.size !== size) throw new Error(`the phone could not read ${name} whole`);
+  return file;
 }
 
 export async function onOpened(heard: (file: Promise<File>) => void): Promise<void> {
-  const read = async ({url, name, type}: {url: string; name: string; type: string}) => {
+  const read = async (opened: OpenedFile) => {
+    const {url, name, type} = opened;
     try {
-      return new File([await readBlob(url, name)], name, {type});
+      return new File([await readBlob(opened)], name, {type});
     } finally {
       await Opening.done({url});
     }

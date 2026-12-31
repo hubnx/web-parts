@@ -100,6 +100,7 @@ describe('the iPhone project', () => {
     expect(keeping).toContain('Darwin.rename(from, to) == 0 ? 0 : errno');
     expect(keeping).toContain('Darwin.fsync');
     expect(keeping).toContain('"size": size');
+    expect(read('App/Opening.swift')).toMatch(/let size = .*\.fileSizeKey.*\n.*notifyListeners\("file".*"size": size/);
     expect(keeping).toContain('"drop"');
     expect(keeping).toContain('@objc func drop(_ call: CAPPluginCall)');
     expect(JSON.parse(read('App/capacitor.config.json'))).toMatchObject({appId: 'com.hubnx.example', appendUserAgent: 'com.hubnx.example/2.3.4', packageClassList: ['RequestPlugin', 'SharingPlugin', 'KeepingPlugin', 'PositionPlugin', 'SignInPlugin', 'NoticesPlugin', 'OpeningPlugin'], plugins: {CapacitorCookies: {disabled: true}, CapacitorHttp: {disabled: true}}});

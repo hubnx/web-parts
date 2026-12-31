@@ -119,6 +119,7 @@ describe('the Android project', () => {
     expect(keeping).toContain('StandardCopyOption.ATOMIC_MOVE');
     expect(keeping).toContain('.put("size", file.length())');
     expect(keeping).toContain('if (inside == null) throw new IOException');
+    expect(read('app/src/main/java/com/hubnx/phone/OpeningPlugin.java')).toContain('.put("size", copy.length())');
     for (const method of ['begin', 'add', 'end', 'drop', 'list', 'open', 'remove']) {
       expect(keeping).toMatch(new RegExp(`@PluginMethod\\s+public void ${method}\\(PluginCall call\\)`));
     }

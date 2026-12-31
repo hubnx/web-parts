@@ -67,7 +67,7 @@ public final class OpeningPlugin extends Plugin {
         return provider.equals(getContext().getPackageName() + ".fileprovider") ? null : file;
     }
 
-    /** What the page hears: where the copy is, the file's name and its type. The other app may fail to give any of them. */
+    /** What the page hears: where the copy is and how long, the file's name and its type. The other app may fail to give any of them. */
     private JSObject copyOf(Uri file, String type) {
         ContentResolver phone = getContext().getContentResolver();
         File copy = new File(folder(), UUID.randomUUID().toString());
@@ -79,7 +79,7 @@ public final class OpeningPlugin extends Plugin {
             copy.delete();
         }
         String known = phone.getType(file);
-        JSObject about = new JSObject().put("url", Uri.fromFile(copy).toString()).put("name", "file").put("type", known != null ? known : type != null ? type : "");
+        JSObject about = new JSObject().put("url", Uri.fromFile(copy).toString()).put("size", copy.length()).put("name", "file").put("type", known != null ? known : type != null ? type : "");
         try (Cursor found = phone.query(file, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
             if (found != null && found.moveToFirst() && !TextUtils.isEmpty(found.getString(0))) about.put("name", found.getString(0));
         } catch (RuntimeException unnamed) {
