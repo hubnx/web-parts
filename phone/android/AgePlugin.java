@@ -1,8 +1,10 @@
 package com.hubnx.phone;
 
+import android.app.Activity;
 import com.getcapacitor.*;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.google.android.gms.tasks.Task;
+import com.google.android.gms.tasks.TaskCompletionSource;
 import com.google.android.gms.tasks.Tasks;
 import com.google.android.play.agesignals.*;
 import com.google.android.play.agesignals.model.AgeSignalsStatus;
@@ -17,11 +19,15 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 @CapacitorPlugin(name = "Age")
 public final class AgePlugin extends Plugin {
     private static final String DECLINED = "declined";
-    // Shared if Android remakes the activity while Play is asking. Only the main thread starts a request.
-    private static volatile Task<String> answer = Tasks.forResult(null);
+    // The page can ask before resume. A replacement activity joins the same unfinished question.
+    private static final class Question {
+        final TaskCompletionSource<String> answer = new TaskCompletionSource<>();
+        WeakReference<Activity> screen;
+    }
+    private static Question pending;
+    private Question question;
     private Path file;
     private Kept kept;
-    private boolean started;
 
     private record Kept(String value, boolean ask) {}
 
@@ -43,52 +49,70 @@ public final class AgePlugin extends Plugin {
         } catch (Exception unavailable) {
             kept = new Kept(null, true);
         }
+        if (!kept.ask()) return;
+        var context = getContext().getApplicationContext();
+        try {
+            if (!"com.android.vending".equals(context.getPackageManager().getInstallerPackageName(context.getPackageName()))) return;
+        } catch (Exception unavailable) { return; }
+        if (pending == null || pending.answer.getTask().isComplete()) pending = new Question();
+        question = pending;
     }
 
     @Override
     protected void handleOnResume() {
-        if (started || !kept.ask()) return;
-        started = true;
-        if (!answer.isComplete()) return;
+        var current = question;
+        if (current == null || current.answer.getTask().isComplete()) return;
+        boolean started = current.screen != null;
+        current.screen = new WeakReference<>(getActivity());
+        if (started) return;
         var destination = file;
         try {
-            answer = ask().continueWithTask(task -> {
-                String value = task.isSuccessful() ? task.getResult() : null;
-                if (value == null || destination == null) return Tasks.forResult(value);
-                var part = destination.resolveSibling("age.tmp");
-                try {
-                    Files.write(part, value.getBytes(UTF_8));
-                    Files.move(part, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-                } catch (Exception unavailable) {
-                    try { Files.deleteIfExists(part); } catch (Exception ignored) {}
+            var manager = AgeSignalsManagerFactory.create(getContext().getApplicationContext());
+            manager.getApplicableAgeFeatures(ApplicableAgeFeaturesRequest.builder().build()).addOnCompleteListener(features -> {
+                if (!features.isSuccessful() || !features.getResult().features().contains(ApplicableAgeFeature.MANDATORY_SHARING)) {
+                    current.answer.setResult(null);
+                    return;
                 }
-                return Tasks.forResult(value);
+                var activity = current.screen.get();
+                if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+                    // Play replied between activities. Let the next resume start the check again.
+                    current.screen = null;
+                    return;
+                }
+                try {
+                    ask(manager, activity).addOnCompleteListener(task -> {
+                        String value = task.isSuccessful() ? task.getResult() : null;
+                        if (value != null && destination != null) keep(destination, value);
+                        current.answer.setResult(value);
+                    });
+                } catch (Exception unavailable) { current.answer.setResult(null); }
             });
-        } catch (Exception unavailable) { answer = Tasks.forResult(null); }
+        } catch (Exception unavailable) { current.answer.setResult(null); }
     }
 
-    private Task<String> ask() {
-        var context = getContext().getApplicationContext();
-        if (!"com.android.vending".equals(context.getPackageManager().getInstallerPackageName(context.getPackageName()))) return Tasks.forResult(null);
-        var manager = AgeSignalsManagerFactory.create(context);
-        var screen = new WeakReference<>(getActivity());
-        return manager.getApplicableAgeFeatures(ApplicableAgeFeaturesRequest.builder().build()).onSuccessTask(result -> {
-            if (!result.features().contains(ApplicableAgeFeature.MANDATORY_SHARING)) return Tasks.forResult(null);
-            var activity = screen.get();
-            if (activity == null || activity.isFinishing() || activity.isDestroyed()) return Tasks.forResult(null);
-            var request = AgeSignalsAccessRequest.builder().setActivity(activity).build();
-            return manager.requestAgeSignalsAccess(request).onSuccessTask(access -> {
-                Integer status = access.ageSignalsStatus();
-                if (status == null) return Tasks.forResult(null);
-                if (status == AgeSignalsStatus.NOT_SHARED) return Tasks.forResult(DECLINED);
-                if (status != AgeSignalsStatus.SHARED) return Tasks.forResult(null); // Play handles VERIFICATION_REQUIRED.
-                return manager.checkAgeSignals(AgeSignalsRequest.builder().build()).onSuccessTask(range -> {
-                    Integer lower = range.ageLower();
-                    if (lower == null && range.ageUpper() == null) return Tasks.forResult(null);
-                    return Tasks.forResult(lower == null || lower < 13 ? "under-13" : lower < 16 ? "13-15" : lower < 18 ? "16-17" : "18+");
-                });
+    private static Task<String> ask(AgeSignalsManager manager, Activity activity) {
+        var request = AgeSignalsAccessRequest.builder().setActivity(activity).build();
+        return manager.requestAgeSignalsAccess(request).onSuccessTask(access -> {
+            Integer status = access.ageSignalsStatus();
+            if (status == null) return Tasks.forResult(null);
+            if (status == AgeSignalsStatus.NOT_SHARED) return Tasks.forResult(DECLINED);
+            if (status != AgeSignalsStatus.SHARED) return Tasks.forResult(null); // Play handles VERIFICATION_REQUIRED.
+            return manager.checkAgeSignals(AgeSignalsRequest.builder().build()).onSuccessTask(range -> {
+                Integer lower = range.ageLower();
+                if (lower == null && range.ageUpper() == null) return Tasks.forResult(null);
+                return Tasks.forResult(lower == null || lower < 13 ? "under-13" : lower < 16 ? "13-15" : lower < 18 ? "16-17" : "18+");
             });
         });
+    }
+
+    private static void keep(Path destination, String value) {
+        var part = destination.resolveSibling("age.tmp");
+        try {
+            Files.write(part, value.getBytes(UTF_8));
+            Files.move(part, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (Exception unavailable) {
+            try { Files.deleteIfExists(part); } catch (Exception ignored) {}
+        }
     }
 
     @PluginMethod
@@ -97,10 +121,14 @@ public final class AgePlugin extends Plugin {
             resolve(call, kept.value());
             return;
         }
+        if (question == null) {
+            call.resolve();
+            return;
+        }
         // Let the page's bridge own the pending call. Play can outlive the activity.
         bridge.saveCall(call);
         var waiting = new WeakReference<>(call);
-        answer.addOnCompleteListener(task -> {
+        question.answer.getTask().addOnCompleteListener(task -> {
             var page = waiting.get();
             if (page != null) resolve(page, task.isSuccessful() ? task.getResult() : null);
         });

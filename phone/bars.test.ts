@@ -2,7 +2,7 @@
 
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {expect, it, vi} from 'vitest';
+import {expect, it, onTestFinished, vi} from 'vitest';
 
 type Page = {scheme: string; meta?: string; dark?: boolean; phone?: string; edge?: string};
 
@@ -42,6 +42,42 @@ it.each(['under-13', '13-15', undefined, 'refused'])('asks once and clears email
   expect(group).toHaveBeenCalledExactlyOnceWith('group', {});
   expect([...marks.keys()]).toEqual(result === 'under-13' ? ['data-under-13'] : []);
   for (const field of emails) expect(field.value).toBe(result === 'under-13' ? '' : 'typed@example.com');
+});
+
+it.each(['ios', 'android'])('clears email with the phone first or the page first, even after ageGroup times out (%s)', async phone => {
+  let reply!: (value: object) => void;
+  const age = new Promise<object>(done => { reply = done; });
+  vi.resetModules();
+  vi.stubGlobal('document', {documentElement: {dataset: {phone}}});
+  vi.doMock('@capacitor/core', () => ({
+    Capacitor: {isPluginAvailable: () => false},
+    registerPlugin: (name: string) => name === 'Age' ? {group: () => age} : {},
+  }));
+  onTestFinished(() => {
+    vi.doUnmock('@capacitor/core');
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+  const {ageGroup} = await import('./phone.ts');
+  await vi.dynamicImportSettled();
+  vi.useFakeTimers();
+  const open = () => madeUpPage({scheme: 'light', phone}, age);
+  const first = open();
+  const reading = ageGroup();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(await reading).toBeNull();
+  first.emails[0]!.value = 'typed@example.com';
+  expect(first.marks.size).toBe(0);
+  reply({group: 'under-13'});
+  await age;
+  const next = open();
+  next.emails[0]!.value = 'kept@example.com';
+  expect(await ageGroup()).toBe('under-13');
+  for (const page of [first, next]) {
+    expect(page.group).toHaveBeenCalledExactlyOnceWith('group', {});
+    expect(page.marks.has('data-under-13')).toBe(true);
+    expect(page.emails[0]!.value).toBe('');
+  }
 });
 
 it.each([

@@ -62,12 +62,31 @@ describe('the Android project', () => {
     expect(read('app/src/main/assets/capacitor.plugins.json')).toContain('com.hubnx.phone.AgePlugin');
     const age = read('app/src/main/java/com/hubnx/phone/AgePlugin.java');
     expect(age).toContain('@CapacitorPlugin(name = "Age")');
-    expect(age).toMatch(/@Override\s+protected void handleOnResume\(\)[^]*?answer = ask\(\)/);
+    expect(age).toMatch(/@Override\s+protected void handleOnResume\(\)[^]*?manager\.getApplicableAgeFeatures/);
     expect(age).toMatch(/@PluginMethod\s+public void group\(PluginCall call\)/);
     expect(age).toMatch(/void load\(\)[^]*?Files\.readAllBytes[^]*?catch \(Exception unavailable\) \{\s*kept = new Kept\(null, true\)/);
     expect(age).toMatch(/void group\(PluginCall call\) \{\s*if \(kept\.value\(\) != null\) \{\s*resolve\(call, kept\.value\(\)\);\s*return;/);
     expect(age).toContain('getNoBackupFilesDir()');
     expect(age).toContain('ApplicableAgeFeature.MANDATORY_SHARING');
+  });
+
+  it('lets the page join the first Play question before resume or read its result afterwards', () => {
+    const age = made(app, 'age-start').read('app/src/main/java/com/hubnx/phone/AgePlugin.java');
+    const load = age.slice(age.indexOf('void load()'), age.indexOf('void handleOnResume()'));
+    expect(load).toContain('if (!"com.android.vending".equals(context.getPackageManager().getInstallerPackageName(context.getPackageName()))) return;');
+    expect(load).toMatch(/if \(pending == null \|\| pending\.answer\.getTask\(\)\.isComplete\(\)\) pending = new Question\(\);\s+question = pending;/);
+    expect(age).toContain('final TaskCompletionSource<String> answer = new TaskCompletionSource<>();');
+    expect(age).toMatch(/void group\([^]*?if \(question == null\) \{\s+call\.resolve\(\);\s+return;/);
+    expect(age).toContain('question.answer.getTask().addOnCompleteListener');
+    expect(age).toContain('current.answer.setResult(value)');
+  });
+
+  it('passes the Play check to a replacement activity, including a gap between activities', () => {
+    const age = made(app, 'age-turn').read('app/src/main/java/com/hubnx/phone/AgePlugin.java');
+    expect(age).toContain('private static Question pending;');
+    expect(age).toMatch(/boolean started = current\.screen != null;\s+current\.screen = new WeakReference<>\(getActivity\(\)\);\s+if \(started\) return;/);
+    expect(age).toMatch(/MANDATORY_SHARING[^]*?var activity = current\.screen\.get\(\);[^]*?activity\.isDestroyed\(\)[^]*?current\.screen = null;\s+return;[^]*?ask\(manager, activity\)/);
+    expect(age).toContain('setActivity(activity)');
   });
 
   it('asks for the whole site by default and adds just the named paths to the same verified filter', () => {

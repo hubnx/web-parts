@@ -17,6 +17,8 @@ final class AgePlugin: CAPPlugin, CAPBridgedPlugin {
     )
     // One task for this launch, even if closing the sheet makes the view appear again.
     @MainActor private static var answer: Task<String?, Never>?
+    // The page can load before viewDidAppear. All early callers join the same task once it starts.
+    @MainActor private static var waiting: [CheckedContinuation<Void, Never>] = []
 
     private static func check(_ value: String?, modified: Date?, now: Date = Date()) -> (value: String?, ask: Bool) {
         switch value {
@@ -61,6 +63,8 @@ final class AgePlugin: CAPPlugin, CAPBridgedPlugin {
             try? keep(value)
             return value
         }
+        waiting.forEach { $0.resume() }
+        waiting.removeAll()
     }
 
     // Exclude the directory before writing so even an atomic replacement stays on this device.
@@ -77,7 +81,12 @@ final class AgePlugin: CAPPlugin, CAPBridgedPlugin {
         guard #available(iOS 26.2, *) else { return call.resolve() }
         Task { @MainActor in
             var value = Self.kept.value
-            if value == nil { value = await Self.answer?.value }
+            if value == nil {
+                if Self.answer == nil {
+                    await withCheckedContinuation { Self.waiting.append($0) }
+                }
+                value = await Self.answer?.value
+            }
             guard let value, value != Self.declined else { return call.resolve() }
             call.resolve(["group": value])
         }

@@ -61,7 +61,11 @@ describe('the iPhone project', () => {
     expect(age).toContain('isEligibleForAgeFeatures');
     expect(age).toContain('requestAgeRange(ageGates: 13, 16, 18, in:');
     expect(age).toContain('@objc func group(_ call: CAPPluginCall)');
-    expect(age).toMatch(/func group\([^]*?var value = Self\.kept\.value\s+if value == nil \{ value = await Self\.answer\?\.value \}/);
+    const group = age.slice(age.indexOf('@objc func group'));
+    expect(group).toContain('guard #available(iOS 26.2, *) else { return call.resolve() }');
+    expect(group).toMatch(/var value = Self\.kept\.value\s+if value == nil \{\s+if Self\.answer == nil \{\s+await withCheckedContinuation \{ Self\.waiting\.append\(\$0\) \}/);
+    expect(age).toMatch(/func start\([^]*?answer = Task \{[^]*?waiting\.forEach \{ \$0\.resume\(\) \}\s+waiting\.removeAll\(\)/);
+    expect(group).toMatch(/value = await Self\.answer\?\.value\s+\}\s+guard let value, value != Self\.declined/);
     expect(age).toMatch(/override func load\(\)[^]*?Self\.kept\.value == "under-13"[^}]*signOut\(\)/);
     expect(age).toContain('if value == "under-13" { signOut() }');
     expect(age).toContain('Site.session.configuration.httpCookieStorage');
