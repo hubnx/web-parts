@@ -18,6 +18,7 @@ const BarsFile = 'phone-bars.js';
 const Edges = `:root {
 ${['top', 'right', 'bottom', 'left'].map(side => `  --edge-${side}: var(--safe-area-inset-${side}, env(safe-area-inset-${side}, 0px));`).join('\n')}
 }
+html[data-under-13] :is(input[type="email"], label:has(input[type="email"]), label:has(+ input[type="email"])) { display: none !important; }
 `;
 /** Names the app's own parts have at the top of the web files. Capacitor takes a site's own away without a word. */
 const Taken = [EdgesFile, BarsFile, 'plugins', 'cordova.js', 'cordova_plugins.js'];

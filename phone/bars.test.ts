@@ -2,18 +2,26 @@
 
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {expect, it} from 'vitest';
+import {expect, it, vi} from 'vitest';
 
 type Page = {scheme: string; meta?: string; dark?: boolean; phone?: string; edge?: string};
 
 /** A page that says it has these looks, on a phone that is light or dark. */
-function madeUpPage(page: Page) {
+function madeUpPage(page: Page, age: Promise<unknown> = Promise.resolve()) {
   const told: string[] = [];
   const heard: Record<string, (event: object) => void> = {};
-  const window = {Capacitor: {nativePromise: (plugin: string, method: string, {style}: {style: string}) => told.push(`${plugin}.${method} ${style}`)}};
+  const group = vi.fn((_method: string, _options: object) => age);
+  const marks = new Map<string, string>();
+  const emails = [{value: ''}, {value: ''}];
+  const window = {Capacitor: {nativePromise: (plugin: string, method: string, options: {style?: string}) =>
+    plugin === 'Age' ? group(method, options) : told.push(`${plugin}.${method} ${options.style}`)}};
   runInNewContext(readFileSync(new URL('./bars.js', import.meta.url), 'utf8'), {
     window, top: window,
-    document: {documentElement: {dataset: {phone: page.phone ?? 'ios'}}, querySelector: () => (page.meta ? {content: page.meta} : null)},
+    document: {
+      documentElement: {dataset: {phone: page.phone ?? 'ios'}, setAttribute: marks.set.bind(marks)},
+      querySelector: () => (page.meta ? {content: page.meta} : null),
+      querySelectorAll: (selector: string) => selector === 'input[type="email"]' ? emails : [],
+    },
     getComputedStyle: () => ({colorScheme: page.scheme, getPropertyValue: () => page.edge ?? '0px'}),
     matchMedia: () => ({get matches() { return Boolean(page.dark); }, addEventListener: (_: string, hears: () => void) => (heard['theme'] = hears)}),
     MutationObserver: class { constructor(hears: () => void) { heard['page'] = hears; } observe() {} },
@@ -21,8 +29,20 @@ function madeUpPage(page: Page) {
   });
   /** The page changes so, and hears of it. */
   const change = (what: string, to: Partial<Page>, event = {}) => (Object.assign(page, to), heard[what]!(event));
-  return {told, change};
+  return {told, change, group, marks, emails};
 }
+
+it.each(['under-13', '13-15', undefined, 'refused'])('asks once and clears email fields only for a child under 13 (%s)', async result => {
+  const age = result === 'refused' ? Promise.reject(new Error('refused')) : Promise.resolve(result && {group: result});
+  const {group, marks, emails, change} = madeUpPage({scheme: 'light'}, age);
+  for (const field of emails) field.value = 'typed@example.com';
+  expect(marks.size).toBe(0);
+  await age.catch(() => {});
+  change('pageshow', {}, {persisted: true});
+  expect(group).toHaveBeenCalledExactlyOnceWith('group', {});
+  expect([...marks.keys()]).toEqual(result === 'under-13' ? ['data-under-13'] : []);
+  for (const field of emails) expect(field.value).toBe(result === 'under-13' ? '' : 'typed@example.com');
+});
 
 it.each([
   ['both looks', {scheme: 'light dark'}, 'LIGHT', 'DARK'],

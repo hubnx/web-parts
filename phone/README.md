@@ -172,10 +172,15 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
 
 California law requires an app to ask the phone for the person's age group when the app first opens on that device.
 The shell asks automatically once the first screen appears, and only where the phone says a law requires it.
-It keeps the answer on that device. For `under-13` it asks again after 90 days. If no answer comes back, the old
-one still counts and the shell tries again at the next start.
+It keeps the answer on that device. For `under-13` it asks again after 90 days. The page gets the kept answer
+at once. The new one takes effect at the next start. If none comes back, the shell tries again then.
 
-Use `await ageGroup()` from `@hubnx/phone`. For `under-13`, offer no sign-in or email field. Everything else still works.
+Use `await ageGroup()` from `@hubnx/phone`. For `under-13` the shell hides every email field and signs the person
+out of the iPhone app on this phone. Offer no sign-in. Everything else still works.
+If every page needs an account, use `html[data-under-13]` in the app's styles to show one screen of your own.
+Say plainly that the person is signed out on this phone, that they must be at least 13 to have an account, and what stays.
+Never ask or encourage anyone to change the age their phone holds (Civil Code § 1798.501(d)(1)(B)).
+
 Turn on *Declared Age Range* for the App ID at Apple.
 Google's library has [its own terms](https://developer.android.com/google/play/age-signals/overview#terms-service).
 Use the answer only to follow the law, never for advertising, marketing, profiles or statistics.

@@ -9,6 +9,7 @@ import com.google.android.play.agesignals.model.AgeSignalsStatus;
 import com.google.android.play.agesignals.model.ApplicableAgeFeature;
 import java.lang.ref.WeakReference;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.concurrent.TimeUnit;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -18,6 +19,8 @@ public final class AgePlugin extends Plugin {
     private static final String DECLINED = "declined";
     // Shared if Android remakes the activity while Play is asking. Only the main thread starts a request.
     private static volatile Task<String> answer = Tasks.forResult(null);
+    private Path file;
+    private Kept kept;
     private boolean started;
 
     private record Kept(String value, boolean ask) {}
@@ -30,34 +33,38 @@ public final class AgePlugin extends Plugin {
         };
     }
 
+    // Read before the first page can ask. A refresh changes only what the next launch reads.
+    @Override
+    public void load() {
+        try {
+            file = getContext().getNoBackupFilesDir().toPath().resolve("age");
+            String raw = Files.exists(file) ? new String(Files.readAllBytes(file), UTF_8) : "";
+            kept = check(raw, System.currentTimeMillis() - file.toFile().lastModified());
+        } catch (Exception unavailable) {
+            kept = new Kept(null, true);
+        }
+    }
+
     @Override
     protected void handleOnResume() {
-        if (started) return;
+        if (started || !kept.ask()) return;
         started = true;
         if (!answer.isComplete()) return;
-        String fallback = null;
+        var destination = file;
         try {
-            var file = getContext().getNoBackupFilesDir().toPath().resolve("age");
-            String raw = Files.exists(file) ? new String(Files.readAllBytes(file), UTF_8) : "";
-            var kept = check(raw, System.currentTimeMillis() - file.toFile().lastModified());
-            fallback = kept.value();
-            if (!kept.ask()) {
-                answer = Tasks.forResult(fallback);
-                return;
-            }
             answer = ask().continueWithTask(task -> {
                 String value = task.isSuccessful() ? task.getResult() : null;
-                if (value == null) return Tasks.forResult(kept.value());
-                var part = file.resolveSibling("age.tmp");
+                if (value == null || destination == null) return Tasks.forResult(value);
+                var part = destination.resolveSibling("age.tmp");
                 try {
                     Files.write(part, value.getBytes(UTF_8));
-                    Files.move(part, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                    Files.move(part, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
                 } catch (Exception unavailable) {
                     try { Files.deleteIfExists(part); } catch (Exception ignored) {}
                 }
                 return Tasks.forResult(value);
             });
-        } catch (Exception unavailable) { answer = Tasks.forResult(fallback); }
+        } catch (Exception unavailable) { answer = Tasks.forResult(null); }
     }
 
     private Task<String> ask() {
@@ -86,15 +93,21 @@ public final class AgePlugin extends Plugin {
 
     @PluginMethod
     public void group(PluginCall call) {
+        if (kept.value() != null) {
+            resolve(call, kept.value());
+            return;
+        }
         // Let the page's bridge own the pending call. Play can outlive the activity.
         bridge.saveCall(call);
         var waiting = new WeakReference<>(call);
         answer.addOnCompleteListener(task -> {
             var page = waiting.get();
-            if (page == null) return;
-            String value = task.isSuccessful() ? task.getResult() : null;
-            if (value == null || DECLINED.equals(value)) page.resolve();
-            else page.resolve(new JSObject().put("group", value));
+            if (page != null) resolve(page, task.isSuccessful() ? task.getResult() : null);
         });
+    }
+
+    private static void resolve(PluginCall call, String value) {
+        if (value == null || DECLINED.equals(value)) call.resolve();
+        else call.resolve(new JSObject().put("group", value));
     }
 }

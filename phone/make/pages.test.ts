@@ -54,6 +54,10 @@ describe('a folder of web files', () => {
     for (const [name, text] of Object.entries(files)) writeFileSync(join(web, name), text);
     dressPages(web, 'ios', app);
     expect(readFileSync(join(web, 'phone-edges.css'), 'utf8')).toContain('--edge-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));');
+    const rule = 'html[data-under-13] :is(input[type="email"], label:has(input[type="email"]), label:has(+ input[type="email"])) { display: none !important; }';
+    const withRule = readdirSync(web, {recursive: true, withFileTypes: true}).filter(file =>
+      file.isFile() && readFileSync(join(file.parentPath, file.name), 'utf8').includes(rule));
+    expect(withRule.map(file => file.name)).toEqual(['phone-edges.css']);
     const now = Object.keys(files).filter(name => readFileSync(join(web, name), 'utf8') !== files[name as keyof typeof files]);
     expect(now).toEqual(['index.html', 'about/index.html']);
     // No page that names Android goes into an iPhone app.

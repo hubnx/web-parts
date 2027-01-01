@@ -64,6 +64,8 @@ describe('the Android project', () => {
     expect(age).toContain('@CapacitorPlugin(name = "Age")');
     expect(age).toMatch(/@Override\s+protected void handleOnResume\(\)[^]*?answer = ask\(\)/);
     expect(age).toMatch(/@PluginMethod\s+public void group\(PluginCall call\)/);
+    expect(age).toMatch(/void load\(\)[^]*?Files\.readAllBytes[^]*?catch \(Exception unavailable\) \{\s*kept = new Kept\(null, true\)/);
+    expect(age).toMatch(/void group\(PluginCall call\) \{\s*if \(kept\.value\(\) != null\) \{\s*resolve\(call, kept\.value\(\)\);\s*return;/);
     expect(age).toContain('getNoBackupFilesDir()');
     expect(age).toContain('ApplicableAgeFeature.MANDATORY_SHARING');
   });

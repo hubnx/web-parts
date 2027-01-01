@@ -279,6 +279,19 @@ describe('the person’s age group', () => {
     expect(await ageGroup()).toBeNull();
   });
 
+  it.each(['ios', 'android'])('gives the page a kept answer without waiting for the timer (%s)', async mark => {
+    const {ageGroup} = await onPage(mark);
+    await vi.dynamicImportSettled();
+    vi.useFakeTimers();
+    onTestFinished(() => { vi.useRealTimers(); });
+    answer = {group: 'under-13'};
+    const received = vi.fn();
+    void ageGroup().then(received);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(received).toHaveBeenCalledExactlyOnceWith('under-13');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('waits up to five seconds, and can read an answer that came later', async () => {
     const {ageGroup} = await onPage('android');
     await vi.dynamicImportSettled();

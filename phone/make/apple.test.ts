@@ -61,6 +61,13 @@ describe('the iPhone project', () => {
     expect(age).toContain('isEligibleForAgeFeatures');
     expect(age).toContain('requestAgeRange(ageGates: 13, 16, 18, in:');
     expect(age).toContain('@objc func group(_ call: CAPPluginCall)');
+    expect(age).toMatch(/func group\([^]*?var value = Self\.kept\.value\s+if value == nil \{ value = await Self\.answer\?\.value \}/);
+    expect(age).toMatch(/override func load\(\)[^]*?Self\.kept\.value == "under-13"[^}]*signOut\(\)/);
+    expect(age).toContain('if value == "under-13" { signOut() }');
+    expect(age).toContain('Site.session.configuration.httpCookieStorage');
+    expect(age).toContain('store.deleteCookie(cookie)');
+    expect(age).toContain('unregisterForRemoteNotifications()');
+    expect(age).toContain('removeAllDeliveredNotifications()');
   });
 
   it.each([true, false])('leaves the choice of pages to the site unless links is empty (signsIn %s)', signsIn => {

@@ -1,10 +1,17 @@
 // On every page of an app (make/pages.ts), and never on the site. The phone's own clock and battery stand over the page's top
 // edge, so they are light on a dark page and dark on a light one, whether the phone chose the look or a button of the page did.
 // The page says which it has in `color-scheme`, by which the web view paints its fields and its scroll bars too.
+// Every page also hides and clears its email fields when the phone says the person is under 13.
 (() => {
   if (window !== top) return;
   const page = document.documentElement;
   const theme = matchMedia('(prefers-color-scheme: dark)');
+
+  window.Capacitor.nativePromise('Age', 'group', {}).then(answer => {
+    if (answer?.group !== 'under-13') return;
+    page.setAttribute('data-under-13', '');
+    for (const field of document.querySelectorAll('input[type="email"]')) field.value = '';
+  }, () => {});
 
   /** A page that has both looks leaves it to the phone, and one that says nothing is light, as the web view paints it. */
   function isDark() {

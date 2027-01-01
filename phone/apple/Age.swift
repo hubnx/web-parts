@@ -1,6 +1,7 @@
 import Capacitor
 import DeclaredAgeRange
 import UIKit
+import UserNotifications
 
 @objc(AgePlugin)
 final class AgePlugin: CAPPlugin, CAPBridgedPlugin {
@@ -27,6 +28,21 @@ final class AgePlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    override func load() {
+        // Capacitor loads plugins on the main thread before the page can send a restored cookie.
+        if #available(iOS 26.2, *), Self.kept.value == "under-13" {
+            MainActor.assumeIsolated { Self.signOut() }
+        }
+    }
+
+    @MainActor private static func signOut() {
+        if let store = Site.session.configuration.httpCookieStorage {
+            for cookie in store.cookies ?? [] { store.deleteCookie(cookie) }
+        }
+        UIApplication.shared.unregisterForRemoteNotifications()
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+    }
+
     @MainActor static func start(in viewController: UIViewController) {
         guard #available(iOS 26.2, *), answer == nil, kept.ask else { return }
         answer = Task {
@@ -41,6 +57,7 @@ final class AgePlugin: CAPPlugin, CAPBridgedPlugin {
             case .declinedSharing: value = declined
             @unknown default: return nil
             }
+            if value == "under-13" { signOut() }
             try? keep(value)
             return value
         }
@@ -59,7 +76,9 @@ final class AgePlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func group(_ call: CAPPluginCall) {
         guard #available(iOS 26.2, *) else { return call.resolve() }
         Task { @MainActor in
-            guard let value = await Self.answer?.value ?? Self.kept.value, value != Self.declined else { return call.resolve() }
+            var value = Self.kept.value
+            if value == nil { value = await Self.answer?.value }
+            guard let value, value != Self.declined else { return call.resolve() }
             call.resolve(["group": value])
         }
     }
