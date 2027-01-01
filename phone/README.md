@@ -168,6 +168,18 @@ screen, and four lengths: how far the phone's clock, camera and home bar reach i
   popovers, is what you get unless you say otherwise: try your site in that one (Chrome for Testing has them from 113 on).
   Once the phone has a newer one, that page goes on to your app.
 
+## The person's age group
+
+California law requires an app to ask the phone for the person's age group when the app first opens on that device.
+The shell asks automatically once the first screen appears, and only where the phone says a law requires it.
+It keeps the answer on that device. For `under-13` it asks again after 90 days. If no answer comes back, the old
+one still counts and the shell tries again at the next start.
+
+Use `await ageGroup()` from `@hubnx/phone`. For `under-13`, offer no sign-in or email field. Everything else still works.
+Turn on *Declared Age Range* for the App ID at Apple.
+Google's library has [its own terms](https://developer.android.com/google/play/age-signals/overview#terms-service).
+Use the answer only to follow the law, never for advertising, marketing, profiles or statistics.
+
 ## Changing it
 
 - **Capacitor stays at 8 for now**: 9 needs Xcode 27, which runs on no Intel Mac.

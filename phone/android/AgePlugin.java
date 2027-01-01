@@ -7,8 +7,10 @@ import com.google.android.gms.tasks.Tasks;
 import com.google.android.play.agesignals.*;
 import com.google.android.play.agesignals.model.AgeSignalsStatus;
 import com.google.android.play.agesignals.model.ApplicableAgeFeature;
+import java.lang.ref.WeakReference;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.util.concurrent.TimeUnit;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 @CapacitorPlugin(name = "Age")
@@ -18,38 +20,59 @@ public final class AgePlugin extends Plugin {
     private static volatile Task<String> answer = Tasks.forResult(null);
     private boolean started;
 
+    private record Kept(String value, boolean ask) {}
+
+    private static Kept check(String value, long ageMillis) {
+        return switch (value) {
+            case "under-13" -> new Kept(value, ageMillis < 0 || ageMillis >= TimeUnit.DAYS.toMillis(90));
+            case "13-15", "16-17", "18+", DECLINED -> new Kept(value, false);
+            default -> new Kept(null, true);
+        };
+    }
+
     @Override
     protected void handleOnResume() {
         if (started) return;
         started = true;
         if (!answer.isComplete()) return;
+        String fallback = null;
         try {
             var file = getContext().getNoBackupFilesDir().toPath().resolve("age");
-            if (Files.exists(file)) {
-                answer = Tasks.forResult(new String(Files.readAllBytes(file), UTF_8));
+            String raw = Files.exists(file) ? new String(Files.readAllBytes(file), UTF_8) : "";
+            var kept = check(raw, System.currentTimeMillis() - file.toFile().lastModified());
+            fallback = kept.value();
+            if (!kept.ask()) {
+                answer = Tasks.forResult(fallback);
                 return;
             }
-            answer = ask().onSuccessTask(value -> {
-                if (value == null) return Tasks.forResult(null);
+            answer = ask().continueWithTask(task -> {
+                String value = task.isSuccessful() ? task.getResult() : null;
+                if (value == null) return Tasks.forResult(kept.value());
                 var part = file.resolveSibling("age.tmp");
                 try {
                     Files.write(part, value.getBytes(UTF_8));
-                    Files.move(part, file, StandardCopyOption.ATOMIC_MOVE);
-                } catch (java.io.IOException unavailable) { Files.deleteIfExists(part); }
+                    Files.move(part, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                } catch (Exception unavailable) {
+                    try { Files.deleteIfExists(part); } catch (Exception ignored) {}
+                }
                 return Tasks.forResult(value);
             });
-        } catch (Exception unavailable) { answer = Tasks.forResult(null); }
+        } catch (Exception unavailable) { answer = Tasks.forResult(fallback); }
     }
 
     private Task<String> ask() {
-        var context = getContext();
+        var context = getContext().getApplicationContext();
         if (!"com.android.vending".equals(context.getPackageManager().getInstallerPackageName(context.getPackageName()))) return Tasks.forResult(null);
         var manager = AgeSignalsManagerFactory.create(context);
+        var screen = new WeakReference<>(getActivity());
         return manager.getApplicableAgeFeatures(ApplicableAgeFeaturesRequest.builder().build()).onSuccessTask(result -> {
             if (!result.features().contains(ApplicableAgeFeature.MANDATORY_SHARING)) return Tasks.forResult(null);
-            var request = AgeSignalsAccessRequest.builder().setActivity(getActivity()).build();
+            var activity = screen.get();
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()) return Tasks.forResult(null);
+            var request = AgeSignalsAccessRequest.builder().setActivity(activity).build();
             return manager.requestAgeSignalsAccess(request).onSuccessTask(access -> {
-                int status = access.ageSignalsStatus();
+                Integer status = access.ageSignalsStatus();
+                if (status == null) return Tasks.forResult(null);
                 if (status == AgeSignalsStatus.NOT_SHARED) return Tasks.forResult(DECLINED);
                 if (status != AgeSignalsStatus.SHARED) return Tasks.forResult(null); // Play handles VERIFICATION_REQUIRED.
                 return manager.checkAgeSignals(AgeSignalsRequest.builder().build()).onSuccessTask(range -> {
@@ -63,10 +86,15 @@ public final class AgePlugin extends Plugin {
 
     @PluginMethod
     public void group(PluginCall call) {
+        // Let the page's bridge own the pending call. Play can outlive the activity.
+        bridge.saveCall(call);
+        var waiting = new WeakReference<>(call);
         answer.addOnCompleteListener(task -> {
+            var page = waiting.get();
+            if (page == null) return;
             String value = task.isSuccessful() ? task.getResult() : null;
-            if (value == null || DECLINED.equals(value)) call.resolve();
-            else call.resolve(new JSObject().put("group", value));
+            if (value == null || DECLINED.equals(value)) page.resolve();
+            else page.resolve(new JSObject().put("group", value));
         });
     }
 }

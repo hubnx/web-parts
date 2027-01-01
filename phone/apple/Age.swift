@@ -9,13 +9,26 @@ final class AgePlugin: CAPPlugin, CAPBridgedPlugin {
     let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "group", returnType: CAPPluginReturnPromise)]
 
     private static let file = URL.applicationSupportDirectory.appending(path: "age/answer")
-    private static let kept = try? String(contentsOf: file, encoding: .utf8)
     private static let declined = "declined"
+    private static let kept = check(
+        try? String(decoding: Data(contentsOf: file), as: UTF8.self),
+        modified: try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+    )
     // One task for this launch, even if closing the sheet makes the view appear again.
     @MainActor private static var answer: Task<String?, Never>?
 
+    private static func check(_ value: String?, modified: Date?, now: Date = Date()) -> (value: String?, ask: Bool) {
+        switch value {
+        case "under-13":
+            let age = now.timeIntervalSince(modified ?? .distantPast)
+            return (value, age < 0 || age >= 90 * 86_400)
+        case "13-15", "16-17", "18+", declined: return (value, false)
+        default: return (nil, true)
+        }
+    }
+
     @MainActor static func start(in viewController: UIViewController) {
-        guard #available(iOS 26.2, *), answer == nil, !FileManager.default.fileExists(atPath: file.path) else { return }
+        guard #available(iOS 26.2, *), answer == nil, kept.ask else { return }
         answer = Task {
             guard (try? await AgeRangeService.shared.isEligibleForAgeFeatures) == true,
                   let response = try? await AgeRangeService.shared.requestAgeRange(ageGates: 13, 16, 18, in: viewController) else { return nil }
@@ -46,7 +59,7 @@ final class AgePlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func group(_ call: CAPPluginCall) {
         guard #available(iOS 26.2, *) else { return call.resolve() }
         Task { @MainActor in
-            guard let value = await Self.answer?.value ?? Self.kept, value != Self.declined else { return call.resolve() }
+            guard let value = await Self.answer?.value ?? Self.kept.value, value != Self.declined else { return call.resolve() }
             call.resolve(["group": value])
         }
     }
