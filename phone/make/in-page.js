@@ -96,11 +96,13 @@
     };
   }
 
-  // The Mac has one word for a page: the theme goes dark, for a second picture, and light again. Then the page goes on.
+  // The Mac has one word for a page: the theme goes dark, for a second picture, and light again. Then the page goes on. The first
+  // page opens in the dark, whose light picture comes before that.
   const theme = matchMedia('(prefers-color-scheme: dark)');
   const turned = () => new Promise(done => theme.addEventListener('change', done, {once: true}));
   const lightAgain = async () => {
-    await turned();
+    do await turned();
+    while (!theme.matches);
     await turned();
   };
 

@@ -120,17 +120,18 @@ function madeUpPage(answers: Record<string, number | Error | Promise<number>> = 
   class XMLHttpRequest extends OldRequest {}
   const navigator = {geolocation: {getCurrentPosition: () => passedOn.push('position')}};
   let turn = () => {};
+  const theme = {matches: false, addEventListener: (_: string, heard: () => void) => (turn = heard)};
   runInNewContext(readFileSync(new URL('./in-page.js', import.meta.url), 'utf8'), {
     window, navigator, Element, Request: class {}, XMLHttpRequest, innerWidth: 320, innerHeight: 568,
     addEventListener: (name: string, handler: (event: object) => unknown) => (hear[name] = handler),
     performance: {now: () => (clock += 1000)},
     PerformanceObserver: class { observe() {} },
     setTimeout: (done: () => void) => done(),
-    matchMedia: () => ({addEventListener: (_: string, heard: () => void) => (turn = heard)}),
+    matchMedia: () => theme,
   });
   /** The Mac has its two pictures: the theme went dark for the second, and is light again. */
-  const pictured = async () => {
-    for (const _ of ['dark', 'light']) await new Promise<void>(done => setTimeout(() => (turn(), setTimeout(done)), 5));
+  const pictured = async (themes = ['dark', 'light']) => {
+    for (const look of themes) await new Promise<void>(done => setTimeout(() => ((theme.matches = look === 'dark'), turn(), setTimeout(done)), 5));
   };
   return {lines, passedOn, hear, window, navigator, Element, XMLHttpRequest, pictured};
 }
@@ -230,7 +231,10 @@ describe('the listener in a page', () => {
     };
     hear.load!({});
     expect(taken).toEqual([]);
-    await pictured();
+    // The page opened in the dark: its light picture is no word to go on.
+    await pictured(['light', 'dark']);
+    expect(lines.slice(1)).toEqual([]);
+    await pictured(['light']);
     expect(lines.slice(1)).toEqual([{kind: 'step', words: 'cut'}]);
     await pictured();
     expect(lines.slice(2)).toEqual([{kind: 'script', words: 'paste: nothing to paste'}, {kind: 'step', words: 'paste'}]);

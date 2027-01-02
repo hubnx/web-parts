@@ -89,8 +89,8 @@ export async function checkInSimulators(app: PhoneApp, built: string, pictures: 
         return undefined;
       };
       /** A picture of the screen in each theme. The light comes back when the next thing is to be done. */
-      const take = async (what: string) => {
-        for (const theme of ['light', 'dark'] as const) {
+      const take = async (what: string, themes: readonly ('light' | 'dark')[] = ['light', 'dark']) => {
+        for (const theme of themes) {
           setTheme(id, theme);
           await wait(2000);
           const file = join(pictures, pictureName(name, what, theme));
@@ -103,7 +103,9 @@ export async function checkInSimulators(app: PhoneApp, built: string, pictures: 
         }
         if (!wasInFront && simulatorInFront()) here.push('a simulator came to the front of this Mac');
       };
-      setTheme(id, 'light');
+      // Most people's phones are dark when an app opens, at least in the evening. Once the theme has changed, the page has told the
+      // phone its look again: until 2027-01-01 every check began in the light, and passed a clock that was black on a dark first page.
+      setTheme(id, 'dark');
       install(id, built);
       if (app.reasons.location) placeAt(id, appId(app, 'ios'), Place);
       const {close} = open(id, appId(app, 'ios'), line => {
@@ -112,6 +114,7 @@ export async function checkInSimulators(app: PhoneApp, built: string, pictures: 
       });
       const opened = await next(['settled'], SecondsToOpen);
       if (!opened) here.push(`the page was not done in ${SecondsToOpen} seconds`);
+      await take('opening', ['dark']);
       await take('first');
       for (let last = 'first'; opened; ) {
         // The page hears the light come back, and takes its next step.
