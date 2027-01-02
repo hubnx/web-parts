@@ -77,9 +77,19 @@ describe('phone', () => {
     expect(phone('android', '--by', 'true')).toMatchObject({status: 1, said: expect.stringMatching(/in no commit[^]*local\/mine\.png/)});
     commit(settings.replace("icon: 'icon.png'", "icon: 'icon.png', iconAndroid: 'local/mine.png'"));
     expect(phone('android', '--by', 'true')).toMatchObject({status: 1, said: expect.stringMatching(/in no commit[^]*local\/mine\.png/)});
-    writeFileSync(join(app, 'local', 'shape.png'), png({width: 1024, kind: 6, colour: [255, 255, 255], alpha: 0}));
+    writeFileSync(join(app, 'local', 'shape.png'), png({width: 1024, kind: 6, colour: [255, 255, 255], alpha: 0, last: [255, 255, 255, 255]}));
     commit(settings.replace("icon: 'icon.png'", "icon: 'icon.png', iconShape: 'local/shape.png'"));
     expect(phone('android', '--by', 'true')).toMatchObject({status: 1, said: expect.stringMatching(/in no commit[^]*local\/shape\.png/)});
+    // Git takes a name for a pattern unless told not to: the first of these is ignored, and the second, which fits it, is in the commit.
+    for (const name of ['icon[1].png', 'icon1.png']) writeFileSync(join(app, name), png({width: 1024}));
+    writeFileSync(join(app, '.git', 'info', 'exclude'), 'icon\\[1\\].png\n');
+    git('add', 'icon1.png');
+    commit(settings.replace("'icon.png'", "'icon[1].png'"));
+    expect(phone('android', '--by', 'true')).toMatchObject({status: 1, said: expect.stringMatching(/in no commit[^]*icon\[1\]\.png/)});
+    symlinkSync(join('local', 'mine.png'), join(app, 'linked.png'));
+    git('add', 'linked.png');
+    commit(settings.replace("'icon.png'", "'linked.png'"));
+    expect(phone('android', '--by', 'true')).toMatchObject({status: 1, said: expect.stringContaining('icon: linked.png: it is a link')});
     commit(settings.replace('rm -rf dist && cp -R web dist', 'true'));
     // Older than the second a disk's clock is given.
     await new Promise(done => setTimeout(done, 1200));

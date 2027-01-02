@@ -192,7 +192,7 @@ describe('the Android project', () => {
   });
 
   it('adds a monochrome layer to the adaptive icon when iconShape is set', () => {
-    const shape = png({width: 1024, kind: 6, colour: [255, 255, 255], alpha: 0});
+    const shape = png({width: 1024, kind: 6, colour: [255, 255, 255], alpha: 0, last: [255, 255, 255, 255]});
     writeFileSync(join(folder, 'shape.png'), shape);
     const {work, read} = made({...app, iconShape: 'shape.png'}, 'monochrome');
     const pictures = readdirSync(join(work, 'android', 'app', 'src', 'main', 'res'), {recursive: true, encoding: 'utf8'}).filter(name => name.endsWith('.png')).sort();
@@ -222,7 +222,9 @@ describe('the Android project', () => {
     writeFileSync(join(folder, 'small-shape.png'), png({width: 512, kind: 6, colour: [255, 255, 255], alpha: 0}));
     writeFileSync(join(folder, 'solid-rgb.png'), png({width: 1024, kind: 2, colour: [255, 255, 255]}));
     writeFileSync(join(folder, 'solid-rgba.png'), png({width: 1024, kind: 6, colour: [255, 255, 255], alpha: 255}));
+    writeFileSync(join(folder, 'empty.png'), png({width: 1024, kind: 6, colour: [255, 255, 255], alpha: 0}));
     for (const [file, reason] of [
+      ['empty.png', 'nothing to see'],
       ['missing-shape.png', 'there is no such file'],
       ['not-a-png.png', 'not a whole PNG'],
       ['small-shape.png', '512 × 512'],

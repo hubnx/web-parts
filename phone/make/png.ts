@@ -15,14 +15,23 @@ function partsOf(bytes: Buffer): Record<string, Buffer[]> | null {
   return parts['IEND'] && parts['IHDR']?.[0]?.length === 13 ? parts : null;
 }
 
+/** How many bits a pixel takes, by the PNG's own number for the way it holds colour. */
+const bitsOfAPixel = (bytes: Buffer): number => ({0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[bytes[25]!] ?? NaN) * bytes[24]!;
+
+/** The rows as they are packed, each behind a byte that says how: or an error when some are missing. */
+function rowsOf(bytes: Buffer, parts: Record<string, Buffer[]>): Buffer {
+  const rows = inflateSync(Buffer.concat(parts['IDAT'] ?? []));
+  const [width, height] = [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+  if (!(rows.length >= height * (1 + Math.ceil((width * bitsOfAPixel(bytes)) / 8)))) throw new Error('PNG pixel data is incomplete.');
+  return rows;
+}
+
 /** The first pixel's colour (null when it has an alpha channel) and whether it is transparent. */
 function corner(bytes: Buffer, parts: Record<string, Buffer[]>): {colour: number[] | null; transparent: boolean} {
   const [bits, colourType] = [bytes[24]!, bytes[25]!];
-  // A row starts with a byte that says how it was packed; its first pixel, with none before it, is always whole.
-  const pixel = inflateSync(Buffer.concat(parts['IDAT'] ?? [])).subarray(1);
+  // The first pixel, with none before it, is whole however its row is packed.
+  const pixel = rowsOf(bytes, parts).subarray(1);
   const [step, trns] = [bits === 16 ? 2 : 1, parts['tRNS']?.[0]];
-  const need = {0: step, 2: 3 * step, 3: 1, 4: 2 * step, 6: 4 * step}[colourType];
-  if (need === undefined || pixel.length < need) throw new Error('PNG pixel data is incomplete.');
   const sample = (at: number) => (bits === 16 ? pixel.readUInt16BE(at * 2) : pixel[at]!);
   const index = pixel[0]! >> (8 - bits);
   return {
@@ -34,15 +43,47 @@ function corner(bytes: Buffer, parts: Record<string, Buffer[]>): {colour: number
   }[colourType]!();
 }
 
-/** Why a picture can't be the app's icon (or its monochrome shape), or null when it can. Apple refuses an icon with an alpha channel; a shape must have a transparent corner. */
+/** What each way of packing took off a byte: the one a pixel to the left, the one above, and the one above that left one. */
+const TakenOff = [
+  () => 0,
+  (left: number) => left,
+  (_: number, above: number) => above,
+  (left: number, above: number) => (left + above) >> 1,
+  (left: number, above: number, aside: number) => {
+    const [toLeft, toAbove, toAside] = [Math.abs(above - aside), Math.abs(left - aside), Math.abs(left + above - 2 * aside)];
+    return toLeft <= toAbove && toLeft <= toAside ? left : toAbove <= toAside ? above : aside;
+  },
+];
+
+/** Whether every pixel is the first one's, so there is nothing to see. A picture that comes in several passes isn't looked at. */
+function blank(bytes: Buffer, parts: Record<string, Buffer[]>): boolean {
+  if (bytes[28] !== 0) return false;
+  const [rows, bits] = [rowsOf(bytes, parts), bitsOfAPixel(bytes)];
+  const [step, wide] = [Math.max(1, bits / 8), Math.ceil((bytes.readUInt32BE(16) * bits) / 8)];
+  let above = Buffer.alloc(wide);
+  for (let y = 0; y < bytes.readUInt32BE(20); y++) {
+    const from = y * (wide + 1);
+    const row = Buffer.from(rows.subarray(from + 1, from + 1 + wide));
+    for (let x = 0; x < wide; x++) {
+      row[x] = row[x]! + TakenOff[rows[from]!]!(row[x - step] ?? 0, above[x]!, above[x - step] ?? 0);
+      if (x >= step ? row[x] !== row[x - step] : y > 0 && row[x] !== above[x]) return false;
+    }
+    above = row;
+  }
+  return true;
+}
+
+/** Why a picture can't be the app's icon (or its monochrome shape), or null when it can. Apple refuses an icon with an alpha channel; a shape must have a transparent corner and something to see. */
 export function iconProblem(bytes: Buffer, kind: 'icon' | 'shape' = 'icon'): string | null {
   const parts = partsOf(bytes);
   if (!parts) return 'it is not a whole PNG';
   const [width, height, colourType] = [bytes.readUInt32BE(16), bytes.readUInt32BE(20), bytes[25]!];
   if (width !== 1024 || height !== 1024) return `it is ${width} × ${height}, not 1024 × 1024`;
-  if (kind === 'shape') {
-    try { return corner(bytes, parts).transparent ? null : 'its corner is not transparent'; }
-    catch { return 'it is not a whole PNG'; }
+  try {
+    if (kind === 'shape') return !corner(bytes, parts).transparent ? 'its corner is not transparent' : blank(bytes, parts) ? 'there is nothing to see in it' : null;
+    rowsOf(bytes, parts);
+  } catch {
+    return 'it is not a whole PNG';
   }
   // 4 and 6 are grey and colour with an alpha channel; any other kind can name see-through colours in a tRNS part.
   return colourType === 4 || colourType === 6 || parts['tRNS'] ? 'it has a channel for transparency, which the App Store refuses' : null;

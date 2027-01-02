@@ -1,7 +1,7 @@
 // The app's own folder: its settings, the commit it stands at, its web files, and where its builds go.
 
 import {spawnSync} from 'node:child_process';
-import {existsSync, mkdirSync, readFileSync, statSync} from 'node:fs';
+import {existsSync, lstatSync, mkdirSync, readFileSync, statSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {problemsIn, type PhoneApp} from '../settings.ts';
@@ -13,7 +13,9 @@ export const SettingsFile = 'phone.config.ts';
 /** Why a setting's picture in `folder` fails `iconProblem`, in words that name both, or null when it passes. */
 export function pictureProblem(folder: string, setting: 'icon' | 'iconAndroid' | 'iconShape', file: string): string | null {
   const path = join(folder, file);
-  const wrong = statSync(path, {throwIfNoEntry: false})?.isFile() ? iconProblem(readFileSync(path), setting === 'iconShape' ? 'shape' : 'icon') : 'there is no such file';
+  const found = lstatSync(path, {throwIfNoEntry: false});
+  // A link is in the commit, but what it leads to may not be.
+  const wrong = found?.isSymbolicLink() ? 'it is a link, not the picture itself' : found?.isFile() ? iconProblem(readFileSync(path), setting === 'iconShape' ? 'shape' : 'icon') : 'there is no such file';
   return wrong ? `${setting}: ${file}: ${wrong}` : null;
 }
 
@@ -25,7 +27,7 @@ export async function readSettings(folder: string): Promise<PhoneApp> {
   const problems = problemsIn(app);
   for (const setting of ['icon', 'iconAndroid', 'iconShape'] as const) {
     const file = app[setting];
-    const wrong = file === undefined ? null : pictureProblem(folder, setting, file);
+    const wrong = file === undefined && setting !== 'icon' ? null : pictureProblem(folder, setting, file ?? '');
     if (wrong) problems.push(wrong);
   }
   if (problems.length) throw new Error(`${SettingsFile}:\n${problems.map(problem => `  ${problem}`).join('\n')}`);
@@ -41,7 +43,7 @@ export type Commit = {id: string; build: number};
  */
 export function committed(folder: string, files: readonly string[] = []): Commit {
   const changes = answerOf('git', ['status', '--porcelain', '--untracked-files=all'], folder);
-  const unknown = files.filter(file => spawnSync('git', ['ls-files', '--error-unmatch', '--', file], {cwd: folder}).status !== 0);
+  const unknown = files.filter(file => spawnSync('git', ['--literal-pathspecs', 'ls-files', '--error-unmatch', '--', file], {cwd: folder}).status !== 0);
   if (changes || unknown.length) throw new Error(`These are in no commit, so this build could never be made again:\n${[changes, ...unknown].filter(Boolean).join('\n')}`);
   if (answerOf('git', ['rev-parse', '--is-shallow-repository'], folder) === 'true') {
     throw new Error('This clone has only part of the history, so its count of commits is no build number.');

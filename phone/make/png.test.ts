@@ -33,16 +33,27 @@ describe('an icon', () => {
 });
 
 describe('an icon shape', () => {
-  it('passes at 1024 pixels when its corner is transparent, however the PNG holds it', () => {
+  it('passes at 1024 pixels when its corner is transparent and something shows, however the PNG holds it', () => {
     for (const options of [
-      {width: 1024, kind: 6, bits: 8, colour: [255, 255, 255], alpha: 0},
-      {width: 1024, kind: 6, bits: 16, colour: [255, 255, 255], alpha: 0},
-      {width: 1024, kind: 4, bits: 8, colour: [255], alpha: 0},
-      {width: 1024, kind: 4, bits: 16, colour: [255], alpha: 0},
-      {width: 1024, kind: 3, colour: [255, 255, 255], more: [['tRNS', Buffer.from([255, 0])]] as [string, Buffer][]},
-      {width: 1024, kind: 0, colour: [200], more: [['tRNS', Buffer.from([0, 200])]] as [string, Buffer][]},
-      {width: 1024, kind: 2, colour: [10, 20, 30], more: [['tRNS', Buffer.from([0, 10, 0, 20, 0, 30])]] as [string, Buffer][]},
-    ]) expect(iconProblem(png(options), 'shape')).toBeNull();
+      {width: 1024, kind: 6, bits: 8, colour: [255, 255, 255], alpha: 0, last: [255, 255, 255, 255]},
+      {width: 1024, kind: 6, bits: 16, colour: [255, 255, 255], alpha: 0, last: Array(8).fill(255) as number[]},
+      {width: 1024, kind: 4, bits: 8, colour: [255], alpha: 0, last: [255, 255]},
+      {width: 1024, kind: 4, bits: 16, colour: [255], alpha: 0, last: Array(4).fill(255) as number[]},
+      {width: 1024, kind: 3, colour: [255, 255, 255], last: [0], more: [['tRNS', Buffer.from([255, 0])]] as [string, Buffer][]},
+      {width: 1024, kind: 0, colour: [200], last: [0], more: [['tRNS', Buffer.from([0, 200])]] as [string, Buffer][]},
+      {width: 1024, kind: 2, colour: [10, 20, 30], last: [0, 0, 0], more: [['tRNS', Buffer.from([0, 10, 0, 20, 0, 30])]] as [string, Buffer][]},
+    ]) {
+      expect(iconProblem(png(options), 'shape')).toBeNull();
+      expect(iconProblem(png({...options, last: []}), 'shape')).toBe('there is nothing to see in it');
+    }
+  });
+
+  it('is looked at whole, in every way its rows can be packed', () => {
+    for (const packing of [0, 1, 2, 3, 4]) {
+      const empty = {width: 1024, kind: 6, colour: [255, 255, 255], alpha: 0, packing};
+      expect(iconProblem(png(empty), 'shape'), `${packing}`).toBe('there is nothing to see in it');
+      expect(iconProblem(png({...empty, last: [0, 0, 0, 255]}), 'shape'), `${packing}`).toBeNull();
+    }
   });
 
   it('is refused when its corner is not transparent', () => {
@@ -66,5 +77,8 @@ describe('an icon shape', () => {
     const at = broken.indexOf('IDAT') + 5;
     broken[at] = broken[at]! ^ 0xff;
     expect(iconProblem(broken, 'shape')).toBe('it is not a whole PNG');
+    const fewerRows = png({width: 1024, height: 1000});
+    fewerRows.writeUInt32BE(1024, 20);
+    for (const kind of ['icon', 'shape'] as const) expect(iconProblem(fewerRows, kind)).toBe('it is not a whole PNG');
   });
 });
