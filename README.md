@@ -194,7 +194,8 @@ import {openFeedbackLinksAsPopup} from '@hubnx/web-parts/feedback-link';
 openFeedbackLinksAsPopup({key: 'example', name: 'Example', support: 'example@hubnx.com'});
 ```
 
-Every `<a href="/feedback/">` then opens the report pop-up over the page. The page's picture needs
+Every `<a href="/feedback/">` then opens the report pop-up over the page, except over one that carries the form itself
+(`@hubnx/web-parts/feedback-form`). The page's picture needs
 [modern-screenshot](https://github.com/qq15725/modern-screenshot) 4.7.0 installed by the app (an optional peer
 dependency, loaded only when a report opens).
 
