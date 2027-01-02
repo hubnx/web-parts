@@ -28,6 +28,8 @@ const app: PhoneApp = {
   version: '1.0.0',
   web: {command: 'pnpm build', folder: 'dist'},
   icon: 'phone/icon.png', // 1024 × 1024 pixels, no transparency
+  iconAndroid: 'phone/icon-android.png', // only where `icon` has something in its corners that only an iPhone cuts off; the same rules
+  iconShape: 'phone/icon-shape.png', // only for Android's icons in the phone's own color: the sign in white, the rest transparent
   background: {light: '#ffffff', dark: '#101418'}, // the page's own, shown while it opens
   oldest: {ios: '18.0', android: 26}, // and webView, the oldest Chrome its pages work in on Android: 114 unless you say otherwise
   turns: true, // a tablet always turns

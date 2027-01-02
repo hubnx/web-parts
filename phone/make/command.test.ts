@@ -62,8 +62,10 @@ describe('phone', () => {
     expect(phone('android', '--by', 'true')).toMatchObject({status: 1, said: expect.stringMatching(/in no commit[^]*web\/more\.html/)});
     rmSync(join(app, 'web', 'more.html'));
     const settings = readFileSync(join(app, 'phone.config.ts'), 'utf8');
-    writeFileSync(join(app, 'phone.config.ts'), settings.replace("'1.0.0'", "'one'").replace("'icon.png'", "'none.png', iconShape: 'none-shape.png'"));
-    expect(phone('android')).toMatchObject({status: 1, said: expect.stringMatching(/version: three numbers[^]*none\.png: there is no such file[^]*iconShape: none-shape\.png: there is no such file/)});
+    writeFileSync(join(app, 'phone.config.ts'), settings.replace("'1.0.0'", "'one'").replace("'icon.png'", "'none.png', iconAndroid: 'small.png', iconShape: 'none-shape.png'"));
+    writeFileSync(join(app, 'small.png'), png({width: 512}));
+    expect(phone('android')).toMatchObject({status: 1, said: expect.stringMatching(/version: three numbers[^]*none\.png: there is no such file[^]*iconAndroid: small\.png: it is 512 × 512[^]*iconShape: none-shape\.png: there is no such file/)});
+    rmSync(join(app, 'small.png'));
     writeFileSync(join(app, 'phone.config.ts'), settings);
   });
 
@@ -72,6 +74,8 @@ describe('phone', () => {
     const commit = (text: string) => (writeFileSync(join(app, 'phone.config.ts'), text), git('commit', '-q', '-a', '-m', 'Settings'));
     writeFileSync(join(app, 'local', 'mine.png'), png({width: 1024}));
     commit(settings.replace("'icon.png'", "'local/mine.png'"));
+    expect(phone('android', '--by', 'true')).toMatchObject({status: 1, said: expect.stringMatching(/in no commit[^]*local\/mine\.png/)});
+    commit(settings.replace("icon: 'icon.png'", "icon: 'icon.png', iconAndroid: 'local/mine.png'"));
     expect(phone('android', '--by', 'true')).toMatchObject({status: 1, said: expect.stringMatching(/in no commit[^]*local\/mine\.png/)});
     writeFileSync(join(app, 'local', 'shape.png'), png({width: 1024, kind: 6, colour: [255, 255, 255], alpha: 0}));
     commit(settings.replace("icon: 'icon.png'", "icon: 'icon.png', iconShape: 'local/shape.png'"));

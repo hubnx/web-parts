@@ -233,6 +233,15 @@ describe('the Android project', () => {
     }
   });
 
+  it('takes Android’s own picture of the icon, and the color at its corner, where the app has one', () => {
+    const own = png({width: 1024, colour: [12, 108, 179]});
+    writeFileSync(join(folder, 'android.png'), own);
+    const {work, read} = made({...app, iconAndroid: 'android.png'}, 'own-icon');
+    expect(readFileSync(join(work, 'android', 'app', 'src', 'main', 'res', 'drawable-nodpi', 'icon.png')).equals(own)).toBe(true);
+    expect(read('app/src/main/res/values/colors.xml')).toContain('<color name="icon_edge">#0c6cb3</color>');
+    expect(made(app, 'same-icon').read('app/src/main/res/values/colors.xml')).toContain('<color name="icon_edge">#2f45b8</color>');
+  });
+
   it('keeps the usual store name when the app has another at Apple', () => {
     const {work, read} = made({...app, appleName: 'phone'}, 'apple-named');
     expect(read('app/build.gradle')).toContain('applicationId "com.hubnx.example"');

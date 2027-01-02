@@ -9,6 +9,7 @@ import type {PhoneApp} from '../settings.ts';
 import {appleColour, applePlist} from './apple-files.ts';
 import {makeAppleProject} from './apple.ts';
 import {change} from './edit.ts';
+import {png} from './png-for-tests.ts';
 
 // Capacitor's own command makes each project: 15 seconds on a busy computer.
 vi.setConfig({testTimeout: 60_000});
@@ -158,8 +159,9 @@ describe('the iPhone project', () => {
     expect([phone, tablet]).toEqual([1, 4]);
   });
 
-  it('never changes when iconShape is set', () => {
+  it('never changes when iconShape or iconAndroid is set', () => {
     writeFileSync(join(folder, 'shape.png'), 'the shape');
+    writeFileSync(join(folder, 'android.png'), png({width: 1024, colour: [1, 2, 3]}));
     const build = (settings: PhoneApp, name: string) => {
       const builds = join(folder, name);
       mkdirSync(builds);
@@ -172,7 +174,7 @@ describe('the iPhone project', () => {
       );
     };
     const without = build(app, 'no-shape');
-    const withShape = build({...app, iconShape: 'shape.png'}, 'with-shape');
+    const withShape = build({...app, iconShape: 'shape.png', iconAndroid: 'android.png'}, 'with-shape');
     expect(Object.keys(withShape).length).toBeGreaterThan(0);
     expect(Object.keys(withShape)).toEqual(Object.keys(without));
     for (const file of Object.keys(without)) expect(withShape[file]!.equals(without[file]!), file).toBe(true);

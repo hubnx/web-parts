@@ -40,6 +40,11 @@ export type PhoneApp = {
    * Android draws it in the phone's own colour when the person themes their icons. An iPhone doesn't use it.
    */
   iconShape?: string;
+  /**
+   * Android's own picture of the icon, by the rules of `icon`, for an `icon` whose corners hold something that only an iPhone cuts
+   * off: some Android phones show icons as full squares. Without it Android gets `icon`.
+   */
+  iconAndroid?: string;
   /** The page's own background in each theme, shown while the page opens: `#rrggbb`. */
   background: {light: string; dark: string};
   /**

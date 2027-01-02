@@ -11,9 +11,9 @@ import {answerOf} from './run-tool.ts';
 export const SettingsFile = 'phone.config.ts';
 
 /** Why a setting's picture in `folder` fails `iconProblem`, in words that name both, or null when it passes. */
-export function pictureProblem(folder: string, setting: 'icon' | 'iconShape', file: string): string | null {
+export function pictureProblem(folder: string, setting: 'icon' | 'iconAndroid' | 'iconShape', file: string): string | null {
   const path = join(folder, file);
-  const wrong = statSync(path, {throwIfNoEntry: false})?.isFile() ? iconProblem(readFileSync(path), setting === 'icon' ? 'icon' : 'shape') : 'there is no such file';
+  const wrong = statSync(path, {throwIfNoEntry: false})?.isFile() ? iconProblem(readFileSync(path), setting === 'iconShape' ? 'shape' : 'icon') : 'there is no such file';
   return wrong ? `${setting}: ${file}: ${wrong}` : null;
 }
 
@@ -23,7 +23,9 @@ export async function readSettings(folder: string): Promise<PhoneApp> {
   if (!existsSync(file)) throw new Error(`${SettingsFile}: this folder has none (${folder})`);
   const app = (await import(pathToFileURL(file).href) as {default: PhoneApp}).default;
   const problems = problemsIn(app);
-  for (const wrong of [pictureProblem(folder, 'icon', app.icon), app.iconShape !== undefined ? pictureProblem(folder, 'iconShape', app.iconShape) : null]) {
+  for (const setting of ['icon', 'iconAndroid', 'iconShape'] as const) {
+    const file = app[setting];
+    const wrong = file === undefined ? null : pictureProblem(folder, setting, file);
     if (wrong) problems.push(wrong);
   }
   if (problems.length) throw new Error(`${SettingsFile}:\n${problems.map(problem => `  ${problem}`).join('\n')}`);

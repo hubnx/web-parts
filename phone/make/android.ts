@@ -47,7 +47,7 @@ export function makeAndroidProject(making: Making): string {
   const resources = join(main, 'res');
   for (const name of readdirSync(resources)) if (/^(drawable|mipmap)/.test(name)) rmSync(join(resources, name), {recursive: true});
   rmSync(join(resources, 'values', 'ic_launcher_background.xml'));
-  const icon = join(folder, app.icon);
+  const icon = join(folder, app.iconAndroid ?? app.icon);
   for (const [name, text] of Object.entries(androidResources(app, cornerColour(readFileSync(icon))))) {
     mkdirSync(dirname(join(resources, name)), {recursive: true});
     writeFileSync(join(resources, name), text);
