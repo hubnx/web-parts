@@ -7,12 +7,6 @@
   const page = document.documentElement;
   const theme = matchMedia('(prefers-color-scheme: dark)');
 
-  window.Capacitor.nativePromise('Age', 'group', {}).then(answer => {
-    if (answer?.group !== 'under-13') return;
-    page.setAttribute('data-under-13', '');
-    for (const field of document.querySelectorAll('input[type="email"]')) field.value = '';
-  }, () => {});
-
   /** A page that has both looks leaves it to the phone, and one that says nothing is light, as the web view paints it. */
   function isDark() {
     const style = getComputedStyle(page);
@@ -33,6 +27,13 @@
   }
 
   tell();
+  // Never the page's first question: Capacitor (8.7.1, Android's MessageHandler) hands a page's message on before it notes which page
+  // to answer, so the answer to a new page's first one can go to the page before it. Nothing waits for what `tell` has just asked.
+  window.Capacitor.nativePromise('Age', 'group', {}).then(answer => {
+    if (answer?.group !== 'under-13') return;
+    page.setAttribute('data-under-13', '');
+    for (const field of document.querySelectorAll('input[type="email"]')) field.value = '';
+  }, () => {});
   new MutationObserver(tell).observe(page, {attributes: true});
   // An Android phone keeps what it was told, in the look it had then. A page the web view kept comes back to what another one told it.
   theme.addEventListener('change', () => ((told = undefined), tell()));

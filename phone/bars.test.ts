@@ -13,8 +13,12 @@ function madeUpPage(page: Page, age: Promise<unknown> = Promise.resolve()) {
   const group = vi.fn((_method: string, _options: object) => age);
   const marks = new Map<string, string>();
   const emails = [{value: ''}, {value: ''}];
-  const window = {Capacitor: {nativePromise: (plugin: string, method: string, options: {style?: string}) =>
-    plugin === 'Age' ? group(method, options) : told.push(`${plugin}.${method} ${options.style}`)}};
+  // The answer to a page's first question never comes: an Android phone can send it to the page before.
+  let asked = 0;
+  const window = {Capacitor: {nativePromise: (plugin: string, method: string, options: {style?: string}) => {
+    const answer = plugin === 'Age' ? group(method, options) : Promise.resolve(told.push(`${plugin}.${method} ${options.style}`));
+    return asked++ ? answer : new Promise(() => {});
+  }}};
   runInNewContext(readFileSync(new URL('./bars.js', import.meta.url), 'utf8'), {
     window, top: window,
     document: {
